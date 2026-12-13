@@ -1,0 +1,10 @@
+# LearnStock の Edge Functions 設定（supabase functions deploy で使う）
+[functions.ls-ingest]
+# iPhone ショートカット・Apps Script から x-ingest-token で呼ぶため JWT 検証はしない（関数内でトークンを検証）
+verify_jwt = false
+
+[functions.ls-fetch]
+verify_jwt = false  # 関数内で auth.getUser により確認（新しい JWT 署名鍵でも動くように）
+
+[functions.ls-ai]
+verify_jwt = false  # 関数内で auth.getUser により確認（新しい JWT 署名鍵でも動くように）

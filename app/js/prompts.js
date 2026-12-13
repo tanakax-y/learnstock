@@ -1,0 +1,240 @@
+// AI への指示文。すべて JSON で返させ、アプリ側で検証・統合する
+const BASE = `あなたは、忙しいビジネスパーソンの学びを支える編集者であり講師です。
+- 日本語で書きます（原文が英語でも）。英単語の見出し語だけは英語のままにします。
+- 資料に書かれている事実を正確に扱います。一般知識で補足するときは文中に「（補足）」と書きます。
+- 専門用語は、初めて聞く人にも分かる言葉で説明します。
+- 指定された JSON の形だけを出力します。前置き・後書き・コードブロックは付けません。`
+
+const j = v => JSON.stringify(v)
+
+/** 資料の分析（要約・用語・クイズ・関係・年表） */
+export function analyze({ meta, text, truncated, topics, knownTerms, candidates, today }) {
+  const prompt = `今日は ${today} です。次の資料を学習用に整理してください。
+
+## 資料の情報
+${j(meta)}
+${truncated ? '\n※本文が長いため、前半部分だけを渡しています。\n' : ''}
+## 既存のトピック（できるだけこの名前とパスを再利用する）
+${topics.length ? topics.map(p => '- ' + p.join(' > ')).join('\n') : '（まだありません）'}
+
+## 既に知っている用語（同じものは同じ表記で書く。ただし新しい説明は不要なら terms に入れなくてよい）
+${knownTerms.length ? knownTerms.join('、') : '（まだありません）'}
+
+## 関連しているかもしれない過去の資料（番号で参照）
+${candidates.length ? candidates.map(c => `[${c.i}] ${c.date}｜${c.title}｜${c.tldr || ''}`).join('\n') : '（ありません）'}
+
+## 出力する JSON の形
+{
+  "title": "資料のタイトル（原題があればそれ。なければ内容を表す題）",
+  "lang": "ja か en など、原文の言語",
+  "published_at": "本文から分かる公開日 YYYY-MM-DD。分からなければ null",
+  "kind": "article | video | transcript | research | note のどれか",
+  "summary": {
+    "tldr": "40字以内のひとこと要約",
+    "short": "3行の要約。1行60字以内。改行(\\n)で区切る",
+    "points": ["要点を5〜8個。それぞれ1〜2文"],
+    "detail_md": "見出し(###)付きの詳しい要約。Markdown で 800〜1500字。数字・固有名詞・因果関係を落とさない",
+    "why_it_matters": "なぜ重要か・仕事やキャリアへの示唆（150字程度）",
+    "questions": ["考えを深める問いを2〜3個"]
+  },
+  "importance": "1〜5 の整数（業界の大きな変化・長く効く知識ほど高い）",
+  "est_minutes": "原文を読むのにかかる分数（整数）",
+  "tags": ["短いタグを3〜8個"],
+  "topics": [["大分類", "中分類", "小分類"]],
+  "terms": [{
+    "name": "見出し語", "aliases": ["別表記・略語"], "reading": "読み（日本語の語のみ）",
+    "kind": "concept | framework | term | tech | org | person | english",
+    "definition": "定義（100字程度）",
+    "background": "背景・由来・注目されるようになった経緯（150字程度）",
+    "example": "具体例（英単語は英語の例文と和訳）",
+    "why_important": "知っておく理由（60字程度）",
+    "context": "この資料での使われ方（80字程度）",
+    "meaning_ja": "英単語のときだけ日本語の意味。それ以外は空文字",
+    "related": [{ "name": "関連する語", "relation": "broader | narrower | related | contrast | part | synonym" }]
+  }],
+  "cards": [
+    { "type": "mcq", "question": "4択問題", "choices": ["選択肢1", "選択肢2", "選択肢3", "選択肢4"], "answer": "正解の選択肢と同じ文字列", "explanation": "解説" },
+    { "type": "qa", "question": "一問一答", "answer": "答え", "explanation": "解説" },
+    { "type": "cloze", "question": "重要語を {{語}} のように二重波かっこで囲んだ文", "answer": "囲んだ語", "explanation": "解説" },
+    { "type": "tf", "question": "正誤を問う文", "answer": "正 または 誤", "explanation": "解説" }
+  ],
+  "relations": [{ "index": "過去の資料の番号", "type": "follow_up | background | contrast | example | same_topic | deeper", "reason": "どう関係するか（60字以内）" }],
+  "timeline": [{ "date": "YYYY-MM-DD か YYYY-MM か YYYY", "event": "資料に書かれた日付つきの出来事（60字以内）", "topic": ["トピックのパス"] }]
+}
+
+## 作り方の注意
+- topics は1〜3個。既存のパスに当てはまるならそれを使い、新しく作るときも3階層以内。
+- terms は、この資料で新しく学ぶ価値のある概念・フレームワーク・用語・技術・企業・人物を3〜10個。英語の資料なら英単語(english)も3〜8個（中上級の語を優先）。
+- cards は6〜10問。覚えるべき事実、概念の理解、応用（自分の仕事ならどうするか）を混ぜる。4択の誤答はもっともらしく。
+- relations は本当に関係があるものだけ（無ければ空配列）。続報=同じ出来事の後の動き、背景=この資料を理解する前提、反論・対立=異なる主張。
+- timeline は本文に日付が明記された出来事だけ。最大6件。
+
+## 本文
+${text}`
+  return { system: BASE, prompt, maxTokens: 16000 }
+}
+
+/** 気になる言葉を調べる */
+export function explainTerm({ name, hint, knownTerms }) {
+  const prompt = `「${name}」について、学習用の用語カードを作ってください。${hint ? `\n補足情報: ${hint}` : ''}
+既に知っている用語（関連語に含めるときは同じ表記で）: ${knownTerms.slice(0, 120).join('、') || '（なし）'}
+
+JSON の形:
+{
+  "name": "正式な見出し語", "aliases": ["別表記・略語"], "reading": "読み",
+  "kind": "concept | framework | term | tech | org | person | english",
+  "definition": "定義（120字程度）",
+  "background": "背景・由来・注目された経緯（200字程度）",
+  "example": "具体例（英単語なら英語の例文と和訳）",
+  "why_important": "知っておく理由（80字程度）",
+  "meaning_ja": "英単語のときだけ日本語の意味",
+  "related": [{ "name": "関連語", "relation": "broader | narrower | related | contrast | part | synonym", "note": "その語との関係（40字以内）" }],
+  "topic": ["この語が属するトピックのパス（3階層以内）"],
+  "cards": [{ "type": "mcq", "question": "", "choices": ["", "", "", ""], "answer": "", "explanation": "" }, { "type": "qa", "question": "", "answer": "", "explanation": "" }]
+}
+related は5〜8個。上位概念・下位概念・対比になる語を必ず含めてください。`
+  return { system: BASE, prompt, maxTokens: 6000 }
+}
+
+/** トピックの「ここまでの流れ」 */
+export function evolution({ topic, rows, today }) {
+  const prompt = `今日は ${today} です。トピック「${topic}」について、集めた資料と出来事を時系列に並べました。
+これを読んで、このテーマがどう進化してきたか・いまどこにいるかを、学ぶ人のためにまとめてください。
+
+## 時系列（古い順）
+${rows.join('\n')}
+
+JSON の形:
+{
+  "story_md": "ここまでの流れ。Markdown で 600〜1000字。時期ごとの変化と、その原因（技術・市場・規制・人）を因果でつなぐ",
+  "phases": [{ "period": "時期（例: 2024年前半）", "title": "その時期を表す見出し（20字以内）", "summary": "何が起きたか（80字以内）" }],
+  "now": "いまの状況（120字程度）",
+  "debates": ["論点・意見が分かれている点を2〜4個"],
+  "watch": ["これから注目すべき点を2〜4個"],
+  "gaps": ["このトピックで、まだ集めた資料が足りない観点を1〜3個"]
+}`
+  return { system: BASE, prompt, maxTokens: 8000 }
+}
+
+/** フォロー中サイトの新着をひとことで */
+export function feedDigest({ feed, entries }) {
+  const prompt = `サイト「${feed}」の新着記事です。忙しい人が数秒で把握できるように整理してください。
+${entries.map(e => `[${e.i}] ${e.title}｜${(e.snippet || '').slice(0, 300)}`).join('\n')}
+
+JSON の形:
+{
+  "entries": [{ "i": "番号", "digest": "40字以内のひとこと要約", "importance": "1〜5", "tags": ["タグ1〜3個"] }],
+  "overview_md": "このサイトの最近の動き。箇条書き3〜5行の Markdown"
+}`
+  return { system: BASE, prompt, maxTokens: 6000 }
+}
+
+/** 一枚もの（図解サマリー） */
+export function onePager({ title, material }) {
+  const prompt = `次の内容を、1枚で全体がつかめる「図解サマリー」の構成にしてください。対象: 「${title}」
+
+${material}
+
+JSON の形:
+{
+  "title": "見出し（30字以内）",
+  "subtitle": "サブタイトル（40字以内）",
+  "lead": "リード文（120字以内）",
+  "numbers": [{ "label": "指標名", "value": "数値と単位" }],
+  "flow": [{ "step": "段階の名前（12字以内）", "text": "説明（40字以内）" }],
+  "sections": [{ "heading": "小見出し", "bullets": ["30字程度の箇条書き"] }],
+  "takeaways": ["持ち帰るべき学び（3つ）"],
+  "glossary": [{ "term": "用語", "def": "30字以内の説明" }]
+}
+numbers は資料にある数値だけ（無ければ空配列、最大4つ）。flow は因果や手順があるときだけ（3〜5段階）。sections は3〜4個。`
+  return { system: BASE, prompt, maxTokens: 6000 }
+}
+
+/** ポッドキャスト台本 */
+export function podcast({ title, material, minutes = 5 }) {
+  const prompt = `次の内容を、2人の対話形式のポッドキャスト台本にしてください。テーマ: 「${title}」
+- A: 案内役。内容に詳しく、要点をかみくだいて話す。
+- B: 聞き手。素朴な疑問や「それってつまり？」「仕事だとどう使う？」を挟む。
+- 約${minutes}分（${minutes * 300}字前後）。冒頭で今日の要点を予告し、最後に3つのまとめと1つの問いかけで終える。
+- 耳で聞いて分かる話し言葉で。記号・URL・括弧書きは使わない。
+
+${material}
+
+JSON の形: { "title": "番組タイトル", "lines": [{ "speaker": "A", "text": "せりふ" }] }`
+  return { system: BASE, prompt, maxTokens: 8000 }
+}
+
+/** 深掘り解説 */
+export function deepDive({ title, material }) {
+  const prompt = `次の資料「${title}」を、学ぶ人のための深掘り解説にしてください。
+構成（Markdown、見出しは ##）:
+1. ひとことで言うと
+2. 背景（なぜ今この話なのか）
+3. 仕組み・ポイントの解説（専門用語は都度説明）
+4. 具体例・事例
+5. 論点と反対意見（資料の主張の弱いところも公平に）
+6. 事実確認が必要な点（資料の記述で確認したほうがよい数字や主張。分からないことは分からないと書く）
+7. これからどうなるか（AI の見立てであることを明記）
+8. 自分の仕事に引きつけて考える問い
+
+${material}
+
+JSON の形: { "markdown": "解説本文" }`
+  return { system: BASE, prompt, maxTokens: 12000 }
+}
+
+/** 画像用のプロンプト */
+export function imagePrompt({ title, material, style }) {
+  const prompt = `次の内容を表す画像を生成するための、英語の画像プロンプトを書いてください。
+スタイル: ${style}
+文字は入れすぎず（入れるなら短い英単語のみ）、ひと目で概念が伝わる構図にしてください。
+
+テーマ: ${title}
+${material.slice(0, 3000)}
+
+JSON の形: { "prompt": "English image prompt (60-120 words)", "caption": "日本語のキャプション（40字以内）" }`
+  return { system: BASE, prompt, maxTokens: 2000 }
+}
+
+/** 週次ふりかえり */
+export function weeklyReview({ period, stats, items, terms, topics }) {
+  const prompt = `${period} の学びをふりかえります。データを見て、本人を励ましつつ、断片的な知識をつなげてください。
+
+## 数字
+${j(stats)}
+
+## 消化した資料（ひとこと要約）
+${items.join('\n') || '（なし）'}
+
+## 新しく覚えた用語
+${terms.join('、') || '（なし）'}
+
+## よく触れたトピック
+${topics.join('、') || '（なし）'}
+
+JSON の形:
+{
+  "headline": "今週を一言で（30字以内）",
+  "learned_md": "今週学んだことの要約。Markdown 箇条書き4〜6個",
+  "connections_md": "資料どうし・用語どうしのつながりや、見えてきた大きな流れ（Markdown 200〜400字）",
+  "gaps": ["まだ理解が浅そうな点・抜けている観点を2〜3個"],
+  "next": ["来週やるとよいこと（具体的に）を3個"],
+  "cheer": "ひとこと励まし（40字以内）"
+}`
+  return { system: BASE, prompt, maxTokens: 6000 }
+}
+
+/** ストックへの質問 */
+export function ask({ question, sources }) {
+  const prompt = `次の質問に、ストックした資料をもとに答えてください。資料にないことは「（補足）」と明記して一般知識で補ってください。
+資料を根拠にした文の末尾には [番号] を付けてください。
+
+## 質問
+${question}
+
+## 資料
+${sources.map(s => `[${s.i}] ${s.date}｜${s.title}\n${s.text}`).join('\n\n')}
+
+JSON の形: { "answer_md": "回答（Markdown）", "used": ["使った資料の番号"], "followups": ["次に聞くとよい質問を2〜3個"] }`
+  return { system: BASE, prompt, maxTokens: 8000 }
+}
