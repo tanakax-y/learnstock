@@ -80,7 +80,7 @@ const SKEY = 'learnstock.settings'
 export const DEFAULT_SETTINGS = {
   provider: 'anthropic', // anthropic | openai | gemini | server
   keys: { anthropic: '', openai: '', gemini: '' },
-  models: { anthropic: 'claude-opus-5-5', openai: 'gpt-5-mini', gemini: 'gemini-2.5-flash', openaiImage: 'gpt-image-1', geminiImage: 'gemini-2.5-flash-image', openaiTts: 'gpt-4o-mini-tts' },
+  models: { anthropic: 'claude-opus-5-5', openai: 'gpt-5-mini', gemini: 'gemini-3.5-flash-lite', openaiImage: 'gpt-image-1', geminiImage: 'gemini-2.5-flash-image', openaiTts: 'gpt-4o-mini-tts' },
   serverProvider: 'anthropic',
   effort: 'medium',
   autoProcess: true,

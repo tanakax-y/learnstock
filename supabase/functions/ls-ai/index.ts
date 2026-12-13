@@ -55,17 +55,25 @@ async function openai({ system, prompt, json: asJson, max_tokens }: { system: st
   return j.choices?.[0]?.message?.content || ''
 }
 
+// Gemini は古いモデルを廃止すると 404 で後継モデル名（"use models/xxx"）を返すので、一度だけそれで再試行する
+async function geminiPost(model: string, key: string, body: unknown, retried = false): Promise<Response> {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
+  })
+  if (res.status === 404 && !retried) {
+    const next = (await res.clone().text()).match(/use models\/([\w.-]+)/)?.[1]
+    if (next && next !== model) return geminiPost(next, key, body, true)
+  }
+  return res
+}
+
 async function gemini({ system, prompt, json: asJson, max_tokens, video }: { system: string; prompt: string; json: boolean; max_tokens: number; video?: string }) {
   const key = env('GEMINI_API_KEY')
   if (!key) throw new Error('サーバーに GEMINI_API_KEY がありません')
   const parts: unknown[] = []
   if (video) parts.push({ file_data: { file_uri: video } })
   parts.push({ text: prompt })
-  const model = env('LS_GEMINI_MODEL', 'gemini-2.5-flash')
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: max_tokens, ...(asJson ? { responseMimeType: 'application/json' } : {}) } }),
-  })
+  const res = await geminiPost(env('LS_GEMINI_MODEL', 'gemini-3.5-flash-lite'), key, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: max_tokens, ...(asJson ? { responseMimeType: 'application/json' } : {}) } })
   if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
   const j = await res.json()
   // deno-lint-ignore no-explicit-any
@@ -83,11 +91,7 @@ async function image(prompt: string) {
     return { b64: j.data[0].b64_json, mime: 'image/png' }
   }
   if (env('GEMINI_API_KEY')) {
-    const model = env('LS_GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image')
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env('GEMINI_API_KEY') },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
-    })
+    const res = await geminiPost(env('LS_GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image'), env('GEMINI_API_KEY'), { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } })
     if (!res.ok) throw new Error(`Gemini 画像 ${res.status}: ${(await res.text()).slice(0, 300)}`)
     const j = await res.json()
     // deno-lint-ignore no-explicit-any

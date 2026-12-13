@@ -81,19 +81,27 @@ async function openai(s, { system, prompt, json, maxTokens, signal }) {
 }
 
 // ---------- Gemini ----------
+// Gemini は古いモデルを廃止すると 404 で後継モデル名（"use models/xxx"）を返すので、一度だけそれで再試行する
+async function geminiPost(model, key, signal, body, retried = false) {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
+  })
+  if (res.status === 404 && !retried) {
+    const next = (await res.clone().text()).match(/use models\/([\w.-]+)/)?.[1]
+    if (next && next !== model) return geminiPost(next, key, signal, body, true)
+  }
+  return res
+}
+
 async function gemini(s, { system, prompt, json, maxTokens, video, signal }) {
   if (!s.keys.gemini) throw new AIError('設定で Gemini の API キーを入力してください')
   const parts = []
   if (video) parts.push({ file_data: { file_uri: video } })
   parts.push({ text: prompt })
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.models.gemini)}:generateContent`, {
-    method: 'POST', signal,
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': s.keys.gemini },
-    body: JSON.stringify({
+  const res = await geminiPost(s.models.gemini, s.keys.gemini, signal, {
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts }],
       generationConfig: { maxOutputTokens: maxTokens, ...(json ? { responseMimeType: 'application/json' } : {}) },
-    }),
   })
   if (!res.ok) throw new AIError(`Gemini: ${res.status} ${(await res.text()).slice(0, 300)}`)
   const j = await res.json()
@@ -125,10 +133,7 @@ export async function generateImage(prompt) {
     return { b64: j.data[0].b64_json, mime: 'image/png' }
   }
   if (s.keys.gemini) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.models.geminiImage)}:generateContent`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': s.keys.gemini },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
-    })
+    const res = await geminiPost(s.models.geminiImage, s.keys.gemini, undefined, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } })
     if (!res.ok) throw new AIError(`Gemini 画像: ${res.status} ${(await res.text()).slice(0, 300)}`)
     const j = await res.json()
     const part = (j.candidates?.[0]?.content?.parts || []).find(p => p.inlineData || p.inline_data)
