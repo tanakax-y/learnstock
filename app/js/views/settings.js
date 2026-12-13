@@ -157,8 +157,8 @@ function ShareSection({ s, sess }) {
 
     <h3 class="mt">5. PC の Chrome の右クリック（拡張機能）</h3>
     <ol class="small stack" style="padding-left:1.2em;gap:4px">
-      <li><a href="downloads/learnstock-chrome.zip" download>拡張機能の ZIP をダウンロード</a>して、消さない場所（例: ドキュメント）に展開。</li>
-      <li>Chrome のアドレスバーに <code>chrome://extensions</code> → 右上の<b>「デベロッパー モード」</b>をオン →<b>「パッケージ化されていない拡張機能を読み込む」</b>で展開したフォルダを選ぶ。</li>
+      <li><a href="downloads/learnstock-chrome.zip" download="learnstock-chrome.zip">拡張機能の ZIP をダウンロード</a>して、消さない場所（例: ドキュメント）に展開。中に <b>chrome-extension</b> フォルダができます。</li>
+      <li>Chrome のアドレスバーに <code>chrome://extensions</code> → 右上の<b>「デベロッパー モード」</b>をオン →<b>「パッケージ化されていない拡張機能を読み込む」</b>で<b>chrome-extension</b> フォルダ（manifest.json が入っているフォルダ）を選ぶ。</li>
       <li>開いた設定画面にトークンを貼って<b>「接続テスト」</b>（成功すると保存されます）。</li>
       <li>ページ・選んだ文章・リンクを右クリック →<b>「LearnStock に送る」</b>。選んだ文章は「（抜粋）」として別の資料になります。</li>
     </ol>
