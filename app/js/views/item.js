@@ -50,6 +50,10 @@ export function ItemView({ params, query }) {
     ${ready && html`<div class="row mb">
       ${[['skimmed', '要約を読んだ'], ['read', '読了'], ['studied', '学習済']].map(([k, l]) => html`<button class=${'btn sm' + (st === k ? ' deep' : '')} onClick=${() => setItemState(item, k)}><${Icon} name="check" />${l}</button>`)}
       ${st !== 'archived' ? html`<button class="btn sm ghost" onClick=${() => archiveItem(item)}><${Icon} name="archive" />アーカイブ</button>` : html`<button class="btn sm ghost" onClick=${() => store.patch('items', item.id, { state: 'new' })}>アーカイブから戻す</button>`}
+      <button class="btn sm ghost" disabled=${!aiReady() || busy} title=${aiReady() ? '今の原文と設定で、要約・用語・クイズを作り直します' : '設定で AI を接続してください'} onClick=${() => {
+        if (!confirm('要約を作り直しますか？\nまだ解いていないクイズ・つながり・年表も作り直します（解いたクイズは残ります）。')) return
+        run('re', () => processItem(item.id), '要約を作り直しました')
+      }}>${busy === 're' ? html`<${Spinner} />` : html`<${Icon} name="sparkles" />`}要約を作り直す</button>
     </div>`}
 
     <${Tabs} tabs=${tabs} value=${tab} onChange=${setTab} />
