@@ -132,12 +132,17 @@ function ShareSection({ s, sess }) {
       ${!token && html`<p class="hint">手元のトークンを下の手順に埋め込みたいときは、ここに貼り付けてください（保存しません）。</p><input class="input" type="password" placeholder="lsk_…" onChange=${e => setToken(e.target.value.trim())} />`}`}
 
     <h3 class="mt">2. iPhone（共有シート → ショートカット）</h3>
+    <p class="small">先に上の 1 でトークンを発行してコピーしておきます。</p>
     <ol class="small stack" style="padding-left:1.2em;gap:4px">
-      <li>「ショートカット」アプリで新規作成し、詳細から<b>「共有シートに表示」</b>をオン（受け入れる種類: URL・テキスト・Safari Web ページ）。</li>
-      <li>アクション<b>「URL の内容を取得」</b>を追加。URL に <code>${ingest}</code>、方法 <b>POST</b>。</li>
-      <li>ヘッダに <code>x-ingest-token</code> = トークン、本文 <b>JSON</b> に <code>text</code> = 「ショートカットの入力」、<code>via</code> = <code>share</code>。</li>
-      <li>（任意）最後に「通知を表示」で「LearnStock に送りました」。</li>
+      <li>「ショートカット」アプリで右上の<b>「＋」</b>から新規作成。上のタイトル横の<b>「⌄」→「名称変更」</b>で名前を「LearnStock に送る」に。（右上の丸いアイコンは文章でショートカットを作る機能なので使いません）</li>
+      <li>下の検索で<b>「URL の内容を取得」</b>を追加。青い「URL」をタップして <code>${ingest}</code> を入力し、「の内容を取得」の横の<b>「⌄」</b>を開いて方法を <b>POST</b> に。</li>
+      <li><b>ヘッダ</b>:「新規ヘッダを追加」で キー <code>x-ingest-token</code>、値 = コピーしたトークン。</li>
+      <li><b>本文を要求</b>を <b>JSON</b> にし、「新規フィールドを追加 → テキスト」を2回:<br /><code>text</code> = 値の欄をタップし、キーボードの上の<b>「ショートカットの入力」</b>を選ぶ<br /><code>via</code> = <code>share</code></li>
+      <li>「ショートカットの入力」を選ぶと、いちばん上に<b>「〇〇 から 〇〇 を受け取る」</b>ブロックが出ます。「から」の前が<b>「共有シート」</b>になっていることを確認し、受け取る種類（青い文字）をタップして <b>URL・テキスト・Safari Web ページの3つだけ</b>にします（画像やファイルは文字として送れないので外す）。</li>
+      <li>（任意）「通知を表示」を追加して「LearnStock に送りました」。左上の「＜」で保存。</li>
+      <li>記事の共有ボタン（□に↑）→<b>「LearnStock に送る」</b>。初回は「… supabase.co へ送信することを許可しますか?」と出ます。送り先はあなたの Supabase なので、<b>「常に許可」</b>にすると次から確認なしで送れます（「1度だけ許可」なら毎回確認）。</li>
     </ol>
+    <p class="small">届いたかどうかは、上のトークン一覧で「未使用」が「最終利用」に変わったかで分かります。</p>
     <p class="small">日経など有料記事は、Safari で記事を開いた状態で共有し、先頭に<b>「Web ページで JavaScript を実行」</b>（<code>completion({url: location.href, title: document.title, text: document.body.innerText})</code>）を入れて、その結果を本文として送ると全文で要約できます。</p>
     <p class="small">ショートカットを作らなくても、このアプリをホーム画面に追加して、記事の URL を「追加」に貼るだけでも使えます。</p>
 

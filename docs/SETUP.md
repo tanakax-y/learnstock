@@ -85,10 +85,13 @@ LifeLog と同じアカウントでログインすると、学習ログを LifeL
 同じ画面に、トークンと URL を埋め込んだ手順・スクリプトが表示されます。
 
 ### iPhone（共有シート）
-1. ショートカット App で新規作成 → 詳細で「共有シートに表示」をオン（URL・テキスト・Safari Web ページ）
-2. 「URL の内容を取得」: URL = `https://<project>.supabase.co/functions/v1/ls-ingest`、方法 POST
-3. ヘッダ `x-ingest-token` = トークン、本文 JSON: `text` = ショートカットの入力、`via` = `share`
-4. 日経などの有料記事は、先頭に「Web ページで JavaScript を実行」を入れて
+1. ショートカット App で「＋」から新規作成し、タイトルの「⌄」→「名称変更」で「LearnStock に送る」
+2. 「URL の内容を取得」を追加: URL = `https://<project>.supabase.co/functions/v1/ls-ingest`、「⌄」を開いて方法 POST
+3. ヘッダ `x-ingest-token` = トークン、本文 JSON: `text` = ショートカットの入力（キーボード上の候補から選ぶ）、`via` = `share`
+4. 「ショートカットの入力」を選ぶと先頭に「共有シート から … を受け取る」ブロックが出るので、受け取る種類を URL・テキスト・Safari Web ページの3つにする
+   （新しい iOS ではタイトルのメニューに「詳細」が無く、この方法で共有シートに出ます）
+5. 初回送信時の「… supabase.co へ送信することを許可しますか?」は「常に許可」で次回から確認なし
+6. 日経などの有料記事は、先頭に「Web ページで JavaScript を実行」を入れて
    `completion({url: location.href, title: document.title, text: document.body.innerText})` の結果を送ると、ログイン中に見えている全文で要約できます。
 
 SmartNews・LINE ニュース・YouTube・NewsPicks アプリからも、共有 → このショートカットで送れます。
