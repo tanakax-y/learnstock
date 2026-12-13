@@ -5,8 +5,22 @@ import { digestEntries, processQueue } from '../pipeline.js'
 import { log } from '../gamify.js'
 import { aiReady, relTime, fmtDate, isUrl, sourceFromUrl, settings } from '../model.js'
 
+const SORTS = { new: '新しい順', old: '古い順', importance: '重要度順', unread: '未読を先に', stocked: 'ストック済みを先に' }
+const SORT_KEY = 'ls.feedSort'
+const byDateDesc = (a, b) => String(b.published_at || '').localeCompare(String(a.published_at || ''))
+const SORT_FNS = {
+  new: byDateDesc,
+  old: (a, b) => -byDateDesc(a, b),
+  importance: (a, b) => (b.importance || 0) - (a.importance || 0) || byDateDesc(a, b),
+  unread: (a, b) => (a.status === 'new' ? 0 : 1) - (b.status === 'new' ? 0 : 1) || byDateDesc(a, b),
+  stocked: (a, b) => (a.item_id ? 0 : 1) - (b.item_id ? 0 : 1) || byDateDesc(a, b),
+}
+const loadSort = () => { try { const v = localStorage.getItem(SORT_KEY); return SORTS[v] ? v : 'new' } catch { return 'new' } }
+
 export function Feeds() {
   useStore()
+  const [sort, setSortState] = useState(loadSort)
+  const setSort = v => { setSortState(v); try { localStorage.setItem(SORT_KEY, v) } catch {} }
   const [url, setUrl] = useState('')
   const [busy, run] = useRun()
   const [open, setOpen] = useState(null)
@@ -33,9 +47,10 @@ export function Feeds() {
     toast(`登録しました（${n}件）`)
   })
 
-  const byFeed = f => entries.filter(e => e.feed_id === f.id && e.status !== 'dismissed').sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)))
+  const byFeed = f => entries.filter(e => e.feed_id === f.id && e.status !== 'dismissed').sort(SORT_FNS[sort] || byDateDesc)
   return html`<div>
     <${TopBar} title="フォロー" sub="サイトの新着を AI がひとことで要約。気になるものだけストックへ">
+      <select class="select" style="width:auto" value=${sort} onChange=${e => setSort(e.target.value)} aria-label="記事の並び順">${Object.entries(SORTS).map(([k, v]) => html`<option value=${k}>${v}</option>`)}</select>
       <button class="btn" disabled=${busy || !feeds.length || !canFetch} onClick=${refreshAll}>${busy === 'all' ? html`<${Spinner} />` : html`<${Icon} name="refresh" />`}<span>すべて更新</span></button>
     <//>
     ${!canFetch && html`<p class="note warn mb">サイトの取得には Supabase 連携（ls-fetch）かリーダープロキシの設定が必要です（<a href="#/settings">設定</a>）。</p>`}
