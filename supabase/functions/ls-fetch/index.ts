@@ -55,6 +55,10 @@ Deno.serve(async req => {
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false } })
   const { data: { user } } = await sb.auth.getUser(jwt)
   if (!user) return json({ error: 'ログインが必要です' }, 401)
+  // 許可したアカウント（ls_allowed_users）だけが使える。新規登録した他人に API キーを使わせないため
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
+  const { data: allowed } = await admin.from('ls_allowed_users').select('user_id').eq('user_id', user.id).maybeSingle()
+  if (!allowed) return json({ error: 'このアカウントはサーバーの機能を使えません（ls_allowed_users に登録されていません）' }, 200)
 
   let target: URL
   try {
