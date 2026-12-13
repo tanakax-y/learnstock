@@ -1,9 +1,9 @@
 # LearnStock（まなびストック）
 
 読みきれない記事・動画・調査レポートを「ストック」し、AI が **要約・用語・クイズ・つながり・年表** に整理して、
+すきま時間の復習と達成感で「学んだこと／まだのこと」を見える化する、自分専用の学習アプリ（Web / iPhone 対応の PWA）。
 
 公開版: https://tanakax-y.github.io/learnstock/ （`app/` を GitHub Actions で GitHub Pages に公開。main に push すると更新されます）
-すきま時間の復習と達成感で「学んだこと／まだのこと」を見える化する、自分専用の学習アプリ（Web / iPhone 対応の PWA）。
 
 ## できること
 
