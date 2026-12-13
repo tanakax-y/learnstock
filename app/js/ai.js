@@ -82,13 +82,18 @@ async function openai(s, { system, prompt, json, maxTokens, signal }) {
 
 // ---------- Gemini ----------
 // Gemini は古いモデルを廃止すると 404 で後継モデル名（"use models/xxx"）を返すので、一度だけそれで再試行する
-async function geminiPost(model, key, signal, body, retried = false) {
+async function geminiPost(model, key, signal, body, retried = false, attempt = 0) {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
   })
   if (res.status === 404 && !retried) {
     const next = (await res.clone().text()).match(/use models\/([\w.-]+)/)?.[1]
     if (next && next !== model) return geminiPost(next, key, signal, body, true)
+  }
+  // 混雑（503）・回数制限（429）・一時的なエラー（500）は少し待って最大2回やり直す
+  if ([429, 500, 503].includes(res.status) && attempt < 2) {
+    await new Promise(r => setTimeout(r, [4000, 10000][attempt]))
+    return geminiPost(model, key, signal, body, retried, attempt + 1)
   }
   return res
 }
