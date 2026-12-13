@@ -39,7 +39,7 @@ export const ITEM_KINDS = { article: '記事', video: '動画', transcript: '文
 export const ITEM_STATES = { new: '未読', skimmed: '要約を読んだ', read: '読了', studied: '学習済', archived: 'アーカイブ' }
 export const STATE_ORDER = ['new', 'skimmed', 'read', 'studied']
 export const STATUS = { queued: '処理待ち', processing: 'AI処理中', ready: '整理済み', error: 'エラー' }
-export const VIA = { share: '共有', email: 'メール', drive: 'Drive', import: 'ファイル', manual: '手入力', feed: 'フォロー', sample: 'サンプル', bookmarklet: 'ブックマークレット' }
+export const VIA = { share: '共有', email: 'メール', drive: 'Drive', import: 'ファイル', manual: '手入力', feed: 'フォロー', sample: 'サンプル', bookmarklet: 'ブックマークレット', chrome: 'Chrome' }
 
 const SOURCES = [
   [/nikkei\.com|nikkei\.co\.jp/, '日経'], [/smartnews\.com/, 'SmartNews'], [/news\.line\.me|line\.me/, 'LINEニュース'],

@@ -155,11 +155,24 @@ function ShareSection({ s, sess }) {
     <p class="small mt"><b>開いて追加</b>（サイトの制限で上が動かないとき）:</p>
     <${Code} text=${bmOpen} />
 
-    <h3 class="mt">5. メールで送る（Gmail）</h3>
+    <h3 class="mt">5. PC の Chrome の右クリック（拡張機能）</h3>
+    <ol class="small stack" style="padding-left:1.2em;gap:4px">
+      <li><a href="downloads/learnstock-chrome.zip" download>拡張機能の ZIP をダウンロード</a>して、消さない場所（例: ドキュメント）に展開。</li>
+      <li>Chrome のアドレスバーに <code>chrome://extensions</code> → 右上の<b>「デベロッパー モード」</b>をオン →<b>「パッケージ化されていない拡張機能を読み込む」</b>で展開したフォルダを選ぶ。</li>
+      <li>開いた設定画面にトークンを貼って<b>「接続テスト」</b>（成功すると保存されます）。</li>
+      <li>ページ・選んだ文章・リンクを右クリック →<b>「LearnStock に送る」</b>。選んだ文章は「（抜粋）」として別の資料になります。</li>
+    </ol>
+
+    <h3 class="mt">6. Windows の右クリック「送る」（ファイル）</h3>
+    <p class="small">Markdown・テキスト・HTML・字幕（.vtt/.srt）などの文字のファイルを、エクスプローラーから送れます。PowerShell に次を貼って実行（管理者権限は不要）:</p>
+    <${Code} text=${'$f="$env:TEMP\\ls-install.ps1"; iwr https://raw.githubusercontent.com/tanakax-y/learnstock/main/tools/windows/install.ps1 -OutFile $f -UseBasicParsing; powershell -ExecutionPolicy Bypass -File $f'} />
+    <p class="small">ファイルを右クリック →「その他のオプションを確認」→<b>「送る」→「LearnStock に送る」</b>。初回だけトークンを聞かれます（この PC に暗号化して保存）。名前に「文字起こし」を含むファイルは文字起こしとして取り込みます。PDF などは「追加 → ファイルを選ぶ」を使ってください。</p>
+
+    <h3 class="mt">7. メールで送る（Gmail）</h3>
     <p class="small">自分宛てに <code>あなたのアドレス+learn@gmail.com</code> で記事やニュースレターを転送 → Apps Script が5分ごとに取り込みます。Apps Script（script.google.com）に貼り、<code>setup</code> を1回実行してください。</p>
     ${scripts.gmail ? html`<details><summary class="small">Gmail 用スクリプトを表示</summary><${Code} text=${fill(scripts.gmail)} name="learnstock-gmail.gs" /></details>` : html`<p class="hint">integrations/gmail.gs</p>`}
 
-    <h3 class="mt">6. Google Drive のフォルダ</h3>
+    <h3 class="mt">8. Google Drive のフォルダ</h3>
     <p class="small">Drive に「LearnStock 取り込み」フォルダを作り、HTML・Markdown・テキスト・Google ドキュメントを入れると自動で取り込み、「取り込み済み」に移します。調査レポートをまとめて入れるのにも使えます。</p>
     ${scripts.drive ? html`<details><summary class="small">Drive 用スクリプトを表示</summary><${Code} text=${fill(scripts.drive)} name="learnstock-drive.gs" /></details>` : html`<p class="hint">integrations/drive.gs</p>`}
     <p class="hint">iPhone の「ファイル」アプリからは Google Drive の中のファイルを直接「追加 → ファイルを選ぶ」で読み込めます。</p>

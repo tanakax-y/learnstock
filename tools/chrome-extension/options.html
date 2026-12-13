@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>LearnStock に送る — 設定</title>
+<style>
+  body { font: 15px/1.7 system-ui, "Yu Gothic UI", sans-serif; max-width: 620px; margin: 40px auto; padding: 0 20px; color: #1d2b30; background: #faf8f0; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  label { display: block; font-weight: 600; margin: 20px 0 6px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px 12px; font: inherit; border: 1px solid #c9c4b3; border-radius: 10px; background: #fff; }
+  .hint { color: #5d6b70; font-size: 13px; margin: 4px 0 0; }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 22px; }
+  button { font: inherit; font-weight: 600; padding: 9px 18px; border-radius: 10px; border: 0; background: #0f4c5c; color: #fff; cursor: pointer; }
+  button.ghost { background: transparent; color: #0f4c5c; border: 1px solid #0f4c5c; }
+  #msg { font-size: 14px; }
+  .ok { color: #1c7a4b; } .bad { color: #b3261e; }
+  ol { padding-left: 1.3em; } code { background: #eee9da; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+  <h1>LearnStock に送る</h1>
+  <p class="hint">ページを右クリック、またはツールバーのボタンで、LearnStock の受信箱に送ります。</p>
+
+  <label for="token">取り込みトークン</label>
+  <input id="token" type="password" placeholder="lsk_…" autocomplete="off">
+  <p class="hint">LearnStock の「設定 → 共有・取り込み → 1. 取り込みトークン」で発行したもの。この PC の Chrome の中だけに保存します。</p>
+
+  <label for="url">送り先（通常は変更不要）</label>
+  <input id="url" type="url">
+
+  <div class="row">
+    <button id="save">保存</button>
+    <button id="test" class="ghost">接続テスト</button>
+    <span id="msg"></span>
+  </div>
+
+  <h2 style="font-size:17px;margin-top:36px">使い方</h2>
+  <ol>
+    <li>ページの空いたところを右クリック →「このページを LearnStock に送る」（本文ごと送るので、ログインして読んでいる記事も全文で要約できます）</li>
+    <li>文章を選んで右クリック →「選んだ文章を LearnStock に送る」</li>
+    <li>リンクを右クリック →「リンク先を LearnStock に送る」</li>
+    <li>ツールバーの LearnStock のボタン（パズルのアイコンからピン留め）でも、今のページを送れます</li>
+  </ol>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "LearnStock に送る",
+  "version": "1.0.0",
+  "description": "右クリックやツールバーのボタンから、ページ・選んだ文章・リンクを LearnStock の受信箱に送ります。",
+  "permissions": ["contextMenus", "storage", "scripting", "activeTab", "notifications"],
+  "host_permissions": ["https://*.supabase.co/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "このページを LearnStock に送る", "default_icon": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" } },
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
+  "options_ui": { "page": "options.html", "open_in_tab": true }
+}

@@ -3,7 +3,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ['app/**', '.github/workflows/pages.yml']
+    paths: ['app/**', 'tools/chrome-extension/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Chrome 拡張を ZIP にしてアプリから配る（app/downloads/learnstock-chrome.zip）
+      - run: mkdir -p app/downloads && cd tools && zip -r ../app/downloads/learnstock-chrome.zip chrome-extension
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app
