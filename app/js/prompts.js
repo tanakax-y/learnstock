@@ -7,8 +7,43 @@ const BASE = `あなたは、忙しいビジネスパーソンの学びを支え
 
 const j = v => JSON.stringify(v)
 
+/** 動画の文字起こし（Gemini に動画を直接見せる。JSON ではなくプレーンテキスト） */
+export function transcribeVideo({ title }) {
+  const prompt = `この動画${title && !/^https?:/.test(title) ? `「${title}」` : ''}の話している内容を、最初から最後まで省略せずに文字に起こしてください。
+
+## 書き方
+- 要約しない。話された内容をすべて、話された順に書く。「えー」「あのー」などの言いよどみや言い直しだけは取り除いて読みやすくする。
+- 話された言語のまま書く（英語の動画は英語で）。
+- 話題が変わるところや1〜2分ごとに、行頭に [12:34] の形で動画内の時刻を入れて段落を分ける。
+- 話し手が複数いて区別できるときは、段落の頭に「司会:」「ゲスト:」のように付ける。名前が分かれば名前にする。
+- スライドや画面に出た大事な文字・数字・図の内容は、話の流れの中に〔画面: …〕として書き添える。
+- 前置き・後書き・見出し・コードブロックは付けず、文字起こしの本文だけを出力する。`
+  return { system: 'あなたは正確な文字起こし担当者です。動画の音声と画面を確認し、内容を削らずに書き起こします。', prompt, maxTokens: 60000 }
+}
+
+/** 本文の長さに合わせた要約の分量（長い資料ほど厚く） */
+function sizeGuide(len, kind) {
+  const av = kind === 'video' || kind === 'transcript' || kind === 'podcast'
+  if (len >= 20000) return {
+    points: '要点を10〜15個。それぞれ1〜2文。資料全体（前半だけでなく後半まで）から均等に拾う',
+    detail: `話題ごとに見出し(###)を立てた詳しい要約。Markdown で 3000〜6000字。資料の流れの順に、各話題の主張・数字・固有名詞・具体例・因果関係を落とさない${av ? '。見出しには [12:34] のような時刻があれば付ける' : ''}`,
+    cards: '8〜12問', maxTokens: 32000,
+  }
+  if (len >= 8000) return {
+    points: '要点を7〜10個。それぞれ1〜2文。資料全体から均等に拾う',
+    detail: '見出し(###)付きの詳しい要約。Markdown で 1500〜3000字。数字・固有名詞・因果関係を落とさない',
+    cards: '6〜10問', maxTokens: 24000,
+  }
+  return {
+    points: '要点を5〜8個。それぞれ1〜2文',
+    detail: '見出し(###)付きの詳しい要約。Markdown で 800〜1500字。数字・固有名詞・因果関係を落とさない',
+    cards: '6〜10問', maxTokens: 16000,
+  }
+}
+
 /** 資料の分析（要約・用語・クイズ・関係・年表） */
 export function analyze({ meta, text, truncated, topics, knownTerms, candidates, today }) {
+  const g = sizeGuide(meta.video ? 30000 : text.length, meta.kind)
   const prompt = `今日は ${today} です。次の資料を学習用に整理してください。
 
 ## 資料の情報
@@ -32,13 +67,13 @@ ${candidates.length ? candidates.map(c => `[${c.i}] ${c.date}｜${c.title}｜${c
   "summary": {
     "tldr": "40字以内のひとこと要約",
     "short": "3行の要約。1行60字以内。改行(\\n)で区切る",
-    "points": ["要点を5〜8個。それぞれ1〜2文"],
-    "detail_md": "見出し(###)付きの詳しい要約。Markdown で 800〜1500字。数字・固有名詞・因果関係を落とさない",
+    "points": ["${g.points}"],
+    "detail_md": "${g.detail}",
     "why_it_matters": "なぜ重要か・仕事やキャリアへの示唆（150字程度）",
     "questions": ["考えを深める問いを2〜3個"]
   },
   "importance": "1〜5 の整数（業界の大きな変化・長く効く知識ほど高い）",
-  "est_minutes": "原文を読むのにかかる分数（整数）",
+  "est_minutes": "原文を読む（動画・音声なら再生する）のにかかる分数（整数）",
   "tags": ["短いタグを3〜8個"],
   "topics": [["大分類", "中分類", "小分類"]],
   "terms": [{
@@ -65,13 +100,13 @@ ${candidates.length ? candidates.map(c => `[${c.i}] ${c.date}｜${c.title}｜${c
 ## 作り方の注意
 - topics は1〜3個。既存のパスに当てはまるならそれを使い、新しく作るときも3階層以内。
 - terms は、この資料で新しく学ぶ価値のある概念・フレームワーク・用語・技術・企業・人物を3〜10個。英語の資料なら英単語(english)も3〜8個（中上級の語を優先）。
-- cards は6〜10問。覚えるべき事実、概念の理解、応用（自分の仕事ならどうするか）を混ぜる。4択の誤答はもっともらしく。
+- cards は${g.cards}。覚えるべき事実、概念の理解、応用（自分の仕事ならどうするか）を混ぜる。4択の誤答はもっともらしく。
 - relations は本当に関係があるものだけ（無ければ空配列）。続報=同じ出来事の後の動き、背景=この資料を理解する前提、反論・対立=異なる主張。
 - timeline は本文に日付が明記された出来事だけ。最大6件。
 
 ## 本文
 ${text}`
-  return { system: BASE, prompt, maxTokens: 16000 }
+  return { system: BASE, prompt, maxTokens: g.maxTokens }
 }
 
 /** 気になる言葉を調べる */

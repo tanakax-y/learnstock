@@ -6,7 +6,7 @@ import { relatedItems, topicTimeline } from '../related.js'
 import { QuizRunner } from './review.js'
 import { CreatePanel } from './create.js'
 import { stage, STAGE_LABEL } from '../srs.js'
-import { ITEM_KINDS, ITEM_REL, TERM_KINDS, VIA, aiReady, fmtDate, itemDate, relTime } from '../model.js'
+import { ITEM_KINDS, ITEM_REL, TERM_KINDS, VIA, aiReady, isYouTube, fmtDate, itemDate, relTime } from '../model.js'
 
 export function ItemView({ params, query }) {
   useStore()
@@ -91,16 +91,21 @@ function BodyTab({ item }) {
   if (body.loading) return html`<p class="row muted"><${Spinner} /> 読み込み中</p>`
   const t = body.value?.text
   return html`<div class="stack">
-    ${t ? html`<section class="card"><div class="bodytext">${t}</div></section>` : html`<p class="muted">本文は保存されていません。${item.url ? '有料記事やログインが必要なページは、本文をコピーして貼り付けてください。' : ''}</p>`}
+    ${t && item.ai_meta?.transcript && html`<p class="hint">この原文は AI（Gemini）が動画から書き起こしたものです。聞き間違いや抜けを含むことがあります。</p>`}
+    ${t ? html`<section class="card"><div class="bodytext">${t}</div></section>` : html`<p class="muted">本文は保存されていません。${item.url && !isYouTube(item.url) ? '有料記事やログインが必要なページは、本文をコピーして貼り付けてください。' : ''}</p>`}
+    ${!t && isYouTube(item.url) && html`<div class="row"><button class="btn primary" disabled=${!aiReady() || busy || item.status === 'processing'} onClick=${() => run('tr', async () => {
+        await processItem(item.id); setVer(v => v + 1)
+      }, '文字起こしして整理し直しました')}>${busy === 'tr' ? html`<${Spinner} />` : html`<${Icon} name="sparkles" />`}動画から文字起こしして整理し直す</button>
+      <span class="small muted">Gemini が動画を見て書き起こします（長い動画は数分かかります）</span></div>`}
     <details class="more" open=${!t}>
       <summary>${t ? '本文を差し替える' : '本文を貼り付ける'}</summary>
       <textarea class="textarea mt" placeholder="本文をここに貼り付け" value=${text} onInput=${e => setText(e.target.value)} aria-label="本文"></textarea>
       <div class="row mt"><button class="btn primary" disabled=${text.trim().length < 50 || busy} onClick=${() => run('save', async () => {
         store.putBody(item.id, text.trim())
-        store.patch('items', item.id, { status: 'queued', error: '' })
+        store.patch('items', item.id, { status: 'queued', error: '', ai_meta: { ...item.ai_meta, transcript: false } })
         setText(''); setVer(v => v + 1)
         if (aiReady()) await processItem(item.id)
-      }, '保存して整理しました')}>${busy ? html`<${Spinner} />` : ''}保存して整理し直す</button></div>
+      }, '保存して整理しました')}>${busy === 'save' ? html`<${Spinner} />` : ''}保存して整理し直す</button></div>
     </details>
   </div>`
 }

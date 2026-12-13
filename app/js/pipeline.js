@@ -1,7 +1,7 @@
 // AI 処理パイプライン: 資料 → 要約・用語・クイズ・関係・年表 をストックに統合
 import * as store from './store.js'
 import * as P from './prompts.js'
-import { generateJSON, generateImage, AIError } from './ai.js'
+import { generate, generateJSON, generateImage, AIError } from './ai.js'
 import { fetchRemote, extractHtml } from './ingest.js'
 import { candidatesFor, topicTimeline, searchItems } from './related.js'
 import { upsertTerm, linkTermRelations, ensureTopicPath, topicPath, topicDescendants } from './actions.js'
@@ -50,10 +50,16 @@ export async function processItem(id, { onStep } = {}) {
   try {
     const body = await store.getBody(id)
     let text = body?.text || ''
-    let video = null
+    let video = null, transcribed = false
     if (!text && item.url) {
       if (isYouTube(item.url) && (settings().provider === 'gemini' || (settings().provider === 'server' && settings().serverProvider === 'gemini'))) {
-        video = item.url
+        // まず動画を文字に起こして原文として保存し、要約はその文字起こしから作る（動画を見せるのは1回だけ）
+        onStep?.('動画を文字起こし中')
+        try {
+          const t = String(await generate({ ...P.transcribeVideo({ title: item.title }), video: item.url, json: false }) || '').trim()
+          if (t.length >= 300) { text = t; transcribed = true; store.putBody(id, t) }
+        } catch (e) { console.warn('文字起こしに失敗したので動画から直接要約します', e) }
+        if (!text) video = item.url
       } else {
         onStep?.('本文を取得中')
         const r = await fetchRemote(item.url)
@@ -81,7 +87,7 @@ export async function processItem(id, { onStep } = {}) {
     })
     const out = await generateJSON({ ...p, video })
     onStep?.('ストックに統合中')
-    applyAnalysis(store.get('items', id), out, cands, { truncated })
+    applyAnalysis(store.get('items', id), out, cands, { truncated, transcribed })
   } catch (e) {
     store.patch('items', id, { status: 'error', error: String(e?.message || e) })
     throw e
@@ -120,7 +126,7 @@ function cleanCard(c) {
   return card
 }
 
-export function applyAnalysis(item, out, cands = [], { truncated = false } = {}) {
+export function applyAnalysis(item, out, cands = [], { truncated = false, transcribed = false } = {}) {
   if (!item || !out || typeof out !== 'object') throw new AIError('AIの返答が空でした')
   const s = out.summary || {}
   // 再処理のときは、まだ解いていない古いカード・関係・年表を消す
@@ -162,7 +168,7 @@ export function applyAnalysis(item, out, cands = [], { truncated = false } = {})
     published_at: item.published_at || (/^\d{4}-\d{2}-\d{2}$/.test(out.published_at || '') ? out.published_at : null),
     kind: item.kind === 'article' && ['video', 'transcript', 'research', 'note'].includes(out.kind) && item.via !== 'share' ? out.kind : item.kind,
     summary: {
-      tldr: s.tldr || '', short: s.short || '', points: (s.points || []).slice(0, 10), detail_md: s.detail_md || '',
+      tldr: s.tldr || '', short: s.short || '', points: (s.points || []).slice(0, 15), detail_md: s.detail_md || '',
       why_it_matters: s.why_it_matters || '', questions: (s.questions || []).slice(0, 4),
     },
     importance: clamp(Math.round(Number(out.importance) || 3), 1, 5),
@@ -170,7 +176,8 @@ export function applyAnalysis(item, out, cands = [], { truncated = false } = {})
     tags: uniq((out.tags || []).map(String)).slice(0, 10),
     topic_ids: topicIds, term_ids: uniq(termIds),
     status: 'ready', error: '', processed_at: nowISO(),
-    ai_meta: { provider: st.provider === 'server' ? 'server:' + st.serverProvider : st.provider, model: st.provider === 'server' ? '' : st.models[st.provider], truncated },
+    ai_meta: { provider: st.provider === 'server' ? 'server:' + st.serverProvider : st.provider, model: st.provider === 'server' ? '' : st.models[st.provider], truncated,
+      ...(transcribed || item.ai_meta?.transcript ? { transcript: true } : {}) },
   })
 }
 

@@ -10,7 +10,8 @@
 - トークンと送り先は拡張機能のオプション画面で設定（`chrome.storage.local`。同期しません）。
 
 ## windows/ — エクスプローラーの「送る」
-- `install.ps1` が `send.ps1` を `%LOCALAPPDATA%\LearnStock\` に置き、「送る」フォルダにショートカットを作ります（管理者権限不要）。
+- `install.ps1` が `send.ps1` を `%LOCALAPPDATA%\LearnStock\` に置き、右クリックの項目（`HKCU\Software\Classes\*\shell\LearnStock`。Shift＋右クリックで直接出る）と「送る」フォルダのショートカットを作ります（管理者権限不要）。
+- Windows 11 の短い右クリックメニューに出すには署名付きのパッケージが必要なため、ここでは対応していません。
 - 文字のファイル（.md .txt .html .vtt .srt .csv .json など、2.5MB まで）を送ります。UTF-8 でなければ Shift_JIS として読みます。
 - トークンは初回に聞き、DPAPI で暗号化して `%LOCALAPPDATA%\LearnStock\token.dat` に保存。無効と言われたら消して次回聞き直します。
 - 削除: `powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall`

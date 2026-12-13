@@ -166,7 +166,7 @@ function ShareSection({ s, sess }) {
     <h3 class="mt">6. Windows の右クリック「送る」（ファイル）</h3>
     <p class="small">Markdown・テキスト・HTML・字幕（.vtt/.srt）などの文字のファイルを、エクスプローラーから送れます。PowerShell に次を貼って実行（管理者権限は不要）:</p>
     <${Code} text=${'$f="$env:TEMP\\ls-install.ps1"; iwr https://raw.githubusercontent.com/tanakax-y/learnstock/main/tools/windows/install.ps1 -OutFile $f -UseBasicParsing; powershell -ExecutionPolicy Bypass -File $f'} />
-    <p class="small">ファイルを右クリック →「その他のオプションを確認」→<b>「送る」→「LearnStock に送る」</b>。初回だけトークンを聞かれます（この PC に暗号化して保存）。名前に「文字起こし」を含むファイルは文字起こしとして取り込みます。PDF などは「追加 → ファイルを選ぶ」を使ってください。</p>
+    <p class="small">ファイルを <b>Shift＋右クリック →「LearnStock に送る」</b>（普通の右クリックなら「その他のオプションを確認」の中）。複数のファイルをまとめて送るときは「送る」→「LearnStock に送る」。以前に入れた人も、上のコマンドをもう一度実行すると Shift＋右クリックに出るようになります。初回だけトークンを聞かれます（この PC に暗号化して保存）。名前に「文字起こし」を含むファイルは文字起こしとして取り込みます。PDF などは「追加 → ファイルを選ぶ」を使ってください。</p>
 
     <h3 class="mt">7. メールで送る（Gmail）</h3>
     <p class="small">自分宛てに <code>あなたのアドレス+learn@gmail.com</code> で記事やニュースレターを転送 → Apps Script が5分ごとに取り込みます。Apps Script（script.google.com）に貼り、<code>setup</code> を1回実行してください。</p>
