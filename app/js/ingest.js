@@ -168,16 +168,57 @@ export function discoverFeed(html, baseUrl) {
   try { return new URL(el.getAttribute('href'), baseUrl).toString() } catch { return null }
 }
 
+const isFeedBody = body => /<(rss|feed|rdf:RDF)[\s>]/i.test(String(body || '').slice(0, 3000))
+
+/** ページに RSS の案内が無いときに試す URL（ページ内の RSS らしいリンク → よくある置き場所） */
+export function guessFeedUrls(html, baseUrl) {
+  const base = new URL(baseUrl)
+  const out = []
+  const add = u => { try { const x = new URL(u, base); if (x.host === base.host && !out.includes(x.href)) out.push(x.href) } catch {} }
+  const doc = new DOMParser().parseFromString(html || '', 'text/html')
+  for (const a of doc.querySelectorAll('a[href]')) {
+    const h = a.getAttribute('href')
+    if (/(^|[/._-])(rss|feed|atom)([/._-]|$)/i.test(h) && !/^(mailto|javascript):/i.test(h)) add(h)
+    if (out.length >= 3) break
+  }
+  const dir = base.pathname.endsWith('/') ? base.pathname : base.pathname.replace(/[^/]*$/, '')
+  if (dir !== '/') for (const p of ['feed', 'rss', 'feed.xml', 'rss.xml', 'index.xml']) add(dir + p)
+  for (const p of ['/feed', '/rss', '/rss/feed', '/feed.xml', '/rss.xml', '/atom.xml', '/index.xml', '/feeds/posts/default']) add(p)
+  return out
+}
+
+/** 候補を4つずつ並べて試し、RSS / Atom として読めて記事がある最初の URL を返す */
+async function probeFeeds(urls) {
+  for (let i = 0; i < urls.length; i += 4) {
+    const got = await Promise.all(urls.slice(i, i + 4).map(async u => {
+      try {
+        const r = await fetchRemote(u)
+        if ((r.status && r.status >= 400) || !isFeedBody(r.body) || !parseFeed(r.body).entries.length) return null
+        return { url: u, body: r.body }
+      } catch { return null }
+    }))
+    const hit = got.find(Boolean)
+    if (hit) return hit
+  }
+  return null
+}
+
 /** フォロー中のサイトを更新し、新しい記事を返す */
 export async function refreshFeed(feed) {
   const r = await fetchRemote(feed.url)
   let body = r.body
   let feedUrl = feed.url
-  if (/html/.test(r.contentType || '') && !/<(rss|feed)[\s>]/i.test(body.slice(0, 2000))) {
-    const found = discoverFeed(body, r.url || feed.url)
-    if (!found) throw new Error('このページに RSS が見つかりませんでした。RSS の URL を直接登録してください')
-    feedUrl = found
-    body = (await fetchRemote(found)).body
+  if (!isFeedBody(body)) {
+    const found = /html/.test(r.contentType || '') ? discoverFeed(body, r.url || feed.url) : null
+    if (found) {
+      feedUrl = found
+      body = (await fetchRemote(found)).body
+    } else {
+      const hit = await probeFeeds(guessFeedUrls(body, r.url || feed.url))
+      if (!hit) throw new Error('このサイトの RSS が見つかりませんでした。サイト内で「RSS」を探して、その URL を直接登録してください')
+      feedUrl = hit.url
+      body = hit.body
+    }
   }
   const parsed = parseFeed(body)
   const fresh = []
