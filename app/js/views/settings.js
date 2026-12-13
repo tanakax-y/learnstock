@@ -173,7 +173,7 @@ function ShareSection({ s, sess }) {
     ${scripts.gmail ? html`<details><summary class="small">Gmail 用スクリプトを表示</summary><${Code} text=${fill(scripts.gmail)} name="learnstock-gmail.gs" /></details>` : html`<p class="hint">integrations/gmail.gs</p>`}
 
     <h3 class="mt">8. Google Drive のフォルダ</h3>
-    <p class="small">Drive に「LearnStock 取り込み」フォルダを作り、HTML・Markdown・テキスト・Google ドキュメントを入れると自動で取り込み、「取り込み済み」に移します。調査レポートをまとめて入れるのにも使えます。</p>
+    <p class="small">Drive に「LearnStock 取り込み」フォルダを作り、HTML・Markdown・テキスト・Google ドキュメントを入れると自動で取り込み、「取り込み済み」に移します。調査レポートをまとめて入れるのにも使えます。スクリプト先頭の <code>FOLDERS</code> に名前やフォルダの URL を並べると、複数のフォルダを見張れます。</p>
     ${scripts.drive ? html`<details><summary class="small">Drive 用スクリプトを表示</summary><${Code} text=${fill(scripts.drive)} name="learnstock-drive.gs" /></details>` : html`<p class="hint">integrations/drive.gs</p>`}
     <p class="hint">iPhone の「ファイル」アプリからは Google Drive の中のファイルを直接「追加 → ファイルを選ぶ」で読み込めます。</p>
   </section>`
