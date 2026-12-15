@@ -90,8 +90,8 @@ async function geminiPost(model, key, signal, body, retried = false, attempt = 0
     const next = (await res.clone().text()).match(/use models\/([\w.-]+)/)?.[1]
     if (next && next !== model) return geminiPost(next, key, signal, body, true)
   }
-  // 混雑（503）・回数制限（429）・一時的なエラー（500）は少し待って最大2回やり直す
-  if ([429, 500, 503].includes(res.status) && attempt < 2) {
+  // 混雑（503）・一時的なエラー（500）は少し待って最大2回やり直す（回数制限の 429 はやり直すと枠を余計に使うので、すぐ止める）
+  if ([500, 503].includes(res.status) && attempt < 2) {
     await new Promise(r => setTimeout(r, [4000, 10000][attempt]))
     return geminiPost(model, key, signal, body, retried, attempt + 1)
   }
@@ -108,6 +108,8 @@ async function gemini(s, { system, prompt, json, maxTokens, video, signal }) {
       contents: [{ role: 'user', parts }],
       generationConfig: { maxOutputTokens: maxTokens, ...(json ? { responseMimeType: 'application/json' } : {}) },
   })
+  if (res.status === 429) throw new AIError('Gemini の利用上限に達しました（無料枠には1日・1分ごとの上限があります）。時間をおいて「再実行」してください')
+  if (res.status === 503) throw new AIError('Gemini が混み合っています。少し時間をおいて「再実行」してください')
   if (!res.ok) throw new AIError(`Gemini: ${res.status} ${(await res.text()).slice(0, 300)}`)
   const j = await res.json()
   return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('')
