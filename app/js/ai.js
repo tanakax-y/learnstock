@@ -15,6 +15,7 @@ export function providerLabel(s = settings()) {
 /** テキストを生成。json=true のときは JSON だけを返すよう各社の JSON モードを使う */
 export async function generate({ system, prompt, json = true, maxTokens = 16000, video = null, signal } = {}) {
   const s = settings()
+  if (s.provider === 'gemini' || (s.provider === 'server' && s.serverProvider === 'gemini')) await geminiGate(String(system || '').length + String(prompt || '').length)
   switch (s.provider) {
     case 'server': return viaServer({ op: 'text', provider: s.serverProvider, system, prompt, json, max_tokens: maxTokens, video })
     case 'openai': return openai(s, { system, prompt, json, maxTokens, signal })
@@ -22,6 +23,32 @@ export async function generate({ system, prompt, json = true, maxTokens = 16000,
     default: return anthropic(s, { system, prompt, maxTokens })
   }
 }
+// Gemini 無料枠（1分15回・25万トークン）を超えないよう、呼び出しの間隔を空ける（この画面の中だけで数える）
+const recentCalls = []
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+async function geminiGate(chars) {
+  const tok = Math.ceil(chars * 0.8) // 日本語はおよそ1文字0.6〜1トークン。多めに見積もる
+  for (;;) {
+    const now = Date.now()
+    while (recentCalls.length && now - recentCalls[0].t > 60000) recentCalls.shift()
+    const used = recentCalls.reduce((a, r) => a + r.tok, 0)
+    const last = recentCalls[recentCalls.length - 1]
+    const gapOk = !last || now - last.t >= 5000 // 1件ごとに最低5秒あける
+    if (gapOk && recentCalls.length < 12 && (used + tok <= 200000 || !recentCalls.length)) break
+    await sleep(!gapOk ? 5000 - (now - last.t) + 100 : Math.max(1000, 60000 - (now - recentCalls[0].t) + 200))
+  }
+  recentCalls.push({ t: Date.now(), tok })
+}
+
+/** 待てば直るエラーか: 'daily'（1日の上限）/ 'rate'（1分の上限）/ 'busy'（混雑）/ null */
+export function transientKind(message) {
+  const m = String(message || '')
+  if (/1日の(利用)?上限|PerDay/i.test(m)) return 'daily'
+  if (/利用上限|上限に達し|\b429\b|RESOURCE_EXHAUSTED/.test(m)) return 'rate'
+  if (/混み合って|\b50[034]\b|overloaded|UNAVAILABLE|high demand|non-2xx|Failed to send/i.test(m)) return 'busy'
+  return null
+}
+
 export async function generateJSON(args) { return parseJSON(await generate({ ...args, json: true })) }
 
 export function parseJSON(text) {
@@ -108,8 +135,10 @@ async function gemini(s, { system, prompt, json, maxTokens, video, signal }) {
       contents: [{ role: 'user', parts }],
       generationConfig: { maxOutputTokens: maxTokens, ...(json ? { responseMimeType: 'application/json' } : {}) },
   })
-  if (res.status === 429) throw new AIError('Gemini の利用上限に達しました（無料枠には1日・1分ごとの上限があります）。時間をおいて「再実行」してください')
-  if (res.status === 503) throw new AIError('Gemini が混み合っています。少し時間をおいて「再実行」してください')
+  if (res.status === 429) throw new AIError(/PerDay/i.test(await res.text())
+    ? 'Gemini の1日の利用上限に達しました。日本時間の午後5時ごろに自動で再開します'
+    : 'Gemini の1分あたりの利用上限に達しました。少し待って自動で再開します')
+  if (res.status === 503) throw new AIError('Gemini が混み合っています（503）。少し待って自動で再開します')
   if (!res.ok) throw new AIError(`Gemini: ${res.status} ${(await res.text()).slice(0, 300)}`)
   const j = await res.json()
   return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('')

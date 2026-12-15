@@ -5,7 +5,7 @@ import { processQueue, queue } from '../pipeline.js'
 import { AddTermModal } from './terms.js'
 import { ITEM_KINDS, isUrl, firstUrl, settings, aiReady } from '../model.js'
 
-const after = () => { if (settings().autoProcess && aiReady()) processQueue() }
+const after = () => { if (settings().autoProcess && aiReady()) processQueue({ auto: true }) }
 
 export function Add() {
   useStore()

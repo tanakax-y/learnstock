@@ -1,7 +1,7 @@
 // AI 処理パイプライン: 資料 → 要約・用語・クイズ・関係・年表 をストックに統合
 import * as store from './store.js'
 import * as P from './prompts.js'
-import { generate, generateJSON, generateImage, AIError } from './ai.js'
+import { generate, generateJSON, generateImage, AIError, transientKind } from './ai.js'
 import { fetchRemote, extractHtml } from './ingest.js'
 import { candidatesFor, topicTimeline, searchItems } from './related.js'
 import { upsertTerm, linkTermRelations, ensureTopicPath, topicPath, topicDescendants } from './actions.js'
@@ -12,17 +12,47 @@ import { settings, aiReady, localDay, dayOf, itemDate, isYouTube, sourceFromUrl,
 const BODY_LIMIT = 150000
 
 // ---------- キュー ----------
-export const queue = { running: false, current: null, step: '', done: 0, total: 0, errors: 0 }
+export const queue = { running: false, current: null, step: '', done: 0, total: 0, errors: 0, pausedUntil: 0, pauseReason: '' }
 const emit = () => dispatchEvent(new CustomEvent('ls-queue', { detail: { ...queue } }))
 const running = new Set()
+const PAUSE_KEY = 'ls-ai-pause'
+let resumeTimer = null
+let busyStreak = 0
 
-export async function processQueue() {
+// Gemini の1日の枠が戻るまで（アメリカ太平洋時間の0時＝日本時間の午後5時ごろ）の時間
+function msToQuotaReset() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date()).map(x => [x.type, x.value]))
+  return ((24 - Number(p.hour)) * 3600 - Number(p.minute) * 60 - Number(p.second)) * 1000 + 5 * 60000
+}
+function pauseFor(ms, reason) {
+  queue.pausedUntil = Date.now() + ms
+  queue.pauseReason = reason
+  try { localStorage.setItem(PAUSE_KEY, JSON.stringify({ until: queue.pausedUntil, reason })) } catch {}
+  clearTimeout(resumeTimer)
+  resumeTimer = setTimeout(() => processQueue({ auto: true }), ms + 1000)
+}
+try { const p = JSON.parse(localStorage.getItem(PAUSE_KEY) || 'null'); if (p && p.until > Date.now()) Object.assign(queue, { pausedUntil: p.until, pauseReason: p.reason }) } catch {}
+
+/** エラーになった資料をまとめて処理待ちに戻す（onlyTransient: 混雑・上限によるものだけ） */
+export function requeueErrors({ onlyTransient = false } = {}) {
+  const list = store.where('items', i => i.status === 'error' && (!onlyTransient || transientKind(i.error)))
+  for (const it of list) store.patch('items', it.id, { status: 'queued', error: '' })
+  return list.length
+}
+
+/** 処理待ちを順に整理する。auto: 自動で呼ばれたとき（上限で休んでいる間は何もしない） */
+export async function processQueue({ auto = false } = {}) {
   if (queue.running || !aiReady()) return
+  if (auto && queue.pausedUntil > Date.now()) return
+  queue.pausedUntil = 0; queue.pauseReason = ''
+  try { localStorage.removeItem(PAUSE_KEY) } catch {}
   // 10分以上「処理中」のまま止まったものは待ちに戻す
   for (const it of store.where('items', i => i.status === 'processing' && !running.has(i.id) && Date.now() - new Date(i.updated_at) > 6e5)) store.patch('items', it.id, { status: 'queued' })
+  // 混雑や上限でエラーになったものは、自動でもう一度並べる
+  requeueErrors({ onlyTransient: true })
   const todo = () => store.where('items', i => i.status === 'queued').sort((a, b) => a.created_at < b.created_at ? -1 : 1)
   let list = todo()
-  if (!list.length) return
+  if (!list.length) { emit(); return }
   Object.assign(queue, { running: true, done: 0, total: list.length, errors: 0 })
   emit()
   try {
@@ -31,8 +61,21 @@ export async function processQueue() {
       queue.current = it.id
       queue.total = Math.max(queue.total, queue.done + list.length)
       emit()
-      try { await processItem(it.id, { onStep: s => { queue.step = s; emit() } }) }
-      catch (e) { queue.errors++; console.warn('処理に失敗', it.title, e) }
+      try {
+        await processItem(it.id, { onStep: s => { queue.step = s; emit() } })
+        busyStreak = 0
+      } catch (e) {
+        const kind = transientKind(e?.message || e)
+        if (kind) {
+          // 待てば直るので、エラーにせず処理待ちに戻して休む
+          store.patch('items', it.id, { status: 'queued', error: '' })
+          if (kind === 'daily') pauseFor(msToQuotaReset(), 'Gemini の1日の上限に達したため')
+          else if (kind === 'rate') pauseFor(70000, 'Gemini の1分あたりの上限に達したため')
+          else { busyStreak++; pauseFor(Math.min(15 * 60000, 30000 * 2 ** (busyStreak - 1)), 'Gemini が混み合っているため') }
+          break
+        }
+        queue.errors++; console.warn('処理に失敗', it.title, e)
+      }
       queue.done++
       emit()
     }

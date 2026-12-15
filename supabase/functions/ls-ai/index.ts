@@ -1,6 +1,6 @@
 // LearnStock: AI 呼び出しをサーバー側で行う（API キーを端末に置かないため）
 // Secrets: ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY（使うものだけ）
-// 任意: LS_ANTHROPIC_MODEL（既定 claude-opus-5-5）, LS_EFFORT（既定 medium）, LS_OPENAI_MODEL, LS_GEMINI_MODEL, LS_OPENAI_IMAGE_MODEL, LS_GEMINI_IMAGE_MODEL
+// 任意: LS_ANTHROPIC_MODEL（既定 claude-opus-5-5）, LS_EFFORT（既定 medium）, LS_OPENAI_MODEL, LS_GEMINI_MODEL, LS_GEMINI_FALLBACK_MODEL（混雑時の予備。既定 gemini-flash-latest）, LS_OPENAI_IMAGE_MODEL, LS_GEMINI_IMAGE_MODEL
 // body: { op: 'text', provider, system, prompt, json, max_tokens, video } → { text }
 //       { op: 'image', prompt } → { b64, mime }
 import { createClient } from 'jsr:@supabase/supabase-js@2'
@@ -78,9 +78,17 @@ async function gemini({ system, prompt, json: asJson, max_tokens, video }: { sys
   const parts: unknown[] = []
   if (video) parts.push({ file_data: { file_uri: video } })
   parts.push({ text: prompt })
-  const res = await geminiPost(env('LS_GEMINI_MODEL', 'gemini-3.5-flash-lite'), key, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: max_tokens, ...(asJson ? { responseMimeType: 'application/json' } : {}) } })
-  if (res.status === 429) throw new Error('Gemini の利用上限に達しました（無料枠は1日500回・1分25万トークンまで。1日の枠は日本時間の午後5時ごろに戻ります）。時間をおいて「再実行」してください')
-  if (res.status === 503) throw new Error('Gemini が混み合っています（503）。少し時間をおいて「再実行」してください')
+  const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: max_tokens, ...(asJson ? { responseMimeType: 'application/json' } : {}) } }
+  let res = await geminiPost(env('LS_GEMINI_MODEL', 'gemini-3.5-flash-lite'), key, body)
+  // そのモデルが混雑し続けているときは、別のモデル（枠も別）で一度だけ試す。無ければ元の 503 のまま
+  if (res.status === 503) {
+    const alt = await geminiPost(env('LS_GEMINI_FALLBACK_MODEL', 'gemini-flash-latest'), key, body, false, 2)
+    if (alt.ok) res = alt
+  }
+  if (res.status === 429) throw new Error(/PerDay/i.test(await res.text())
+    ? 'Gemini の1日の利用上限に達しました。日本時間の午後5時ごろに自動で再開します'
+    : 'Gemini の1分あたりの利用上限に達しました。少し待って自動で再開します')
+  if (res.status === 503) throw new Error('Gemini が混み合っています（503）。少し待って自動で再開します')
   if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
   const j = await res.json()
   // deno-lint-ignore no-explicit-any

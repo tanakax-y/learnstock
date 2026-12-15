@@ -141,13 +141,13 @@ async function trySync(reason) {
     if (!(await sync.session())) return
     await sync.syncNow()
     // 他の端末やメール・ショートカットから届いた資料を整理する
-    if (s.autoProcess && aiReady()) processQueue()
+    if (s.autoProcess && aiReady()) processQueue({ auto: true })
   } catch (e) { console.warn('同期に失敗', reason, e) }
 }
 function anyDirty() { return store.TABLES.some(t => store.dirty(t).length > 0) }
 
 function startBackground() {
-  setTimeout(() => { trySync('boot'); if (settings().autoProcess && aiReady()) processQueue() }, 800)
+  setTimeout(() => { trySync('boot'); if (settings().autoProcess && aiReady()) processQueue({ auto: true }) }, 800)
   let lastVisible = Date.now()
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return

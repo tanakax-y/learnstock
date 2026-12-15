@@ -78,7 +78,7 @@ export function Feeds() {
             <a class="li-title" href=${e.url} target="_blank" rel="noopener noreferrer" style="text-decoration:none" onClick=${() => store.patch('feed_entries', e.id, { status: 'seen' })}>${e.title}</a>
             ${e.digest ? html`<div class="li-sub" style="-webkit-line-clamp:3">${e.digest}</div>` : e.snippet && html`<div class="li-sub">${e.snippet}</div>`}
             <div class="row">
-              ${!e.item_id && html`<button class="btn sm" onClick=${() => { const { item } = addItem({ url: e.url, title: e.title, via: 'feed', source: f.title }); store.patch('feed_entries', e.id, { item_id: item.id, status: 'seen' }); toast('ストックしました'); if (settings().autoProcess) processQueue() }}><${Icon} name="add" />ストック</button>`}
+              ${!e.item_id && html`<button class="btn sm" onClick=${() => { const { item } = addItem({ url: e.url, title: e.title, via: 'feed', source: f.title }); store.patch('feed_entries', e.id, { item_id: item.id, status: 'seen' }); toast('ストックしました'); if (settings().autoProcess) processQueue({ auto: true }) }}><${Icon} name="add" />ストック</button>`}
               ${e.status === 'new' && html`<button class="btn sm ghost" onClick=${() => store.patch('feed_entries', e.id, { status: 'seen' })}><${Icon} name="check" />見た</button>`}
               <button class="btn sm ghost" onClick=${() => store.patch('feed_entries', e.id, { status: 'dismissed' })}><${Icon} name="x" />不要</button>
             </div>

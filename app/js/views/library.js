@@ -1,6 +1,6 @@
 import { html, useState, useStore, useEvent, Icon, ItemRow, Empty, TopBar, Spinner, useRun, toast } from '../ui.js'
 import * as store from '../store.js'
-import { queue, processQueue, processItem } from '../pipeline.js'
+import { queue, processQueue, processItem, requeueErrors } from '../pipeline.js'
 import { ITEM_KINDS, ITEM_STATES, aiReady, itemDate, uniq } from '../model.js'
 import { topicPath } from '../actions.js'
 import { archiveItem, setItemState } from '../actions.js'
@@ -19,8 +19,12 @@ export function Inbox() {
     <section class="card">
       <div class="card-head">
         <h2>処理待ち・処理中・エラー <span class="num muted">${pending.length}</span></h2>
+        <div class="row">
+        ${pending.some(i => i.status === 'error') && html`<button class="btn sm ghost" disabled=${!aiReady() || busy} onClick=${() => run('retry', () => { const n = requeueErrors(); toast(`${n}件を処理待ちに戻しました`); processQueue() })}><${Icon} name="refresh" />エラーをまとめて再実行</button>`}
         ${pending.some(i => i.status === 'queued') && html`<button class="btn sm" disabled=${q.running || !aiReady() || busy} onClick=${() => run('all', processQueue)}>${q.running ? html`<${Spinner} />${q.step}（${q.done + 1}/${q.total}）` : 'すべて整理'}</button>`}
+        </div>
       </div>
+      ${!q.running && q.pausedUntil > Date.now() && html`<p class="note">${q.pauseReason}、${new Date(q.pausedUntil).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}ごろに自動で整理を再開します（アプリを開いている間）。すぐ試すなら「すべて整理」を押してください。</p>`}
       ${!aiReady() && pending.length > 0 && html`<p class="note warn">AI が未接続です。<a href="#/settings">設定</a>でキーを入れるか、Supabase のサーバー経由を選ぶと自動で整理されます。</p>`}
       ${pending.length ? html`<div class="list">${pending.map(i => html`<${ItemRow} item=${i} extra=${html`<div class="row" onClick=${e => e.preventDefault()}>
           ${i.status === 'error' && html`<button class="btn sm" disabled=${!aiReady() || busy === i.id} onClick=${() => run(i.id, () => processItem(i.id), '整理しました')}>${busy === i.id ? html`<${Spinner} />` : html`<${Icon} name="refresh" />`}再実行</button>`}
