@@ -431,3 +431,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .qhyp-pager { gap: 6px; align-items: center; margin-bottom: 6px; }
 .qhyp-pager .icon-btn { width: 32px; height: 32px; }
 .qhyp-pager .icon-btn[disabled] { opacity: .35; cursor: default; }
+
+/* フォロー: すべてを時系列 */
+.tl-day { font-size: 13px; color: var(--muted); padding: 14px 4px 4px; border-bottom: 1px solid var(--line); }
+.tl-day:first-child { padding-top: 0; }
