@@ -56,20 +56,35 @@ async function openai({ system, prompt, json: asJson, max_tokens }: { system: st
 }
 
 // Gemini は古いモデルを廃止すると 404 で後継モデル名（"use models/xxx"）を返すので、一度だけそれで再試行する
-async function geminiPost(model: string, key: string, body: unknown, retried = false, attempt = 0): Promise<Response> {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
-  })
+// 混雑（503）でもサーバー内ではやり直さない（やり直すと1回の依頼で Gemini を何度も呼び、回数の枠を見えないところで使ってしまうため）
+// 返事が来ないまま待ち続けると、サーバーの制限（150秒）で打ち切られて何も分からなくなるので、時間を区切る
+async function geminiPost(model: string, key: string, body: unknown, retried = false, timeoutMs = 75000): Promise<Response> {
+  const t0 = Date.now()
+  let res: Response
+  try {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch (e) {
+    console.log(`[gemini] model=${model} timeout/network ms=${Date.now() - t0} ${e instanceof Error ? e.name : ''}`)
+    return new Response('{"error":{"message":"timeout"}}', { status: 504 })
+  }
+  // 原因を後から確かめられるよう、Gemini の返事をログに残す（本文は失敗したときだけ、先頭だけ）
+  const detail = res.ok ? '' : (await res.clone().text()).replace(/\s+/g, ' ').slice(0, 600)
+  console.log(`[gemini] model=${model} status=${res.status} ms=${Date.now() - t0}${detail ? ' body=' + detail : ''}`)
   if (res.status === 404 && !retried) {
-    const next = (await res.clone().text()).match(/use models\/([\w.-]+)/)?.[1]
+    const next = detail.match(/use models\/([\w.-]+)/)?.[1]
     if (next && next !== model) return geminiPost(next, key, body, true)
   }
-  // 混雑（503）・一時的なエラー（500）は少し待って最大2回やり直す（回数制限の 429 はやり直すと枠を余計に使うので、すぐ止める）
-  if ([500, 503].includes(res.status) && attempt < 2) {
-    await new Promise(r => setTimeout(r, [4000, 10000][attempt]))
-    return geminiPost(model, key, body, retried, attempt + 1)
-  }
   return res
+}
+
+// 429 の本文から、どの枠（1日・1分・トークン）か、何秒待てばよいかを読む
+function quotaInfo(text: string) {
+  const ids = [...text.matchAll(/"quotaId":\s*"([^"]+)"/g)].map(m => m[1])
+  const delay = Number(text.match(/"retryDelay":\s*"(\d+(?:\.\d+)?)s"/)?.[1] || 0)
+  return { ids, delay, daily: ids.some(i => /PerDay/i.test(i)) || (!ids.length && /PerDay/i.test(text)) }
 }
 
 async function gemini({ system, prompt, json: asJson, max_tokens, video }: { system: string; prompt: string; json: boolean; max_tokens: number; video?: string }) {
@@ -80,19 +95,28 @@ async function gemini({ system, prompt, json: asJson, max_tokens, video }: { sys
   parts.push({ text: prompt })
   const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: max_tokens, ...(asJson ? { responseMimeType: 'application/json' } : {}) } }
   let res = await geminiPost(env('LS_GEMINI_MODEL', 'gemini-3.5-flash-lite'), key, body)
-  // そのモデルが混雑し続けているときは、別のモデル（枠も別）で一度だけ試す。無ければ元の 503 のまま
-  if (res.status === 503) {
-    const alt = await geminiPost(env('LS_GEMINI_FALLBACK_MODEL', 'gemini-flash-latest'), key, body, false, 2)
+  // そのモデルが混雑・上限のときは、別のモデル（枠も別）で一度だけ試す。だめなら元の返事のまま
+  if ([429, 503, 504].includes(res.status)) {
+    const alt = await geminiPost(env('LS_GEMINI_FALLBACK_MODEL', 'gemini-flash-latest'), key, body, false, 55000)
     if (alt.ok) res = alt
   }
-  if (res.status === 429) throw new Error(/PerDay/i.test(await res.text())
-    ? 'Gemini の1日の利用上限に達しました。日本時間の午後5時ごろに自動で再開します'
-    : 'Gemini の1分あたりの利用上限に達しました。少し待って自動で再開します')
-  if (res.status === 503) throw new Error('Gemini が混み合っています（503）。少し待って自動で再開します')
+  if (res.status === 429) {
+    const q = quotaInfo(await res.text())
+    const tag = `（429 ${q.ids.join(',') || '枠不明'}${q.delay ? ` retry=${Math.ceil(q.delay)}s` : ''}）`
+    throw new Error(q.daily
+      ? `Gemini の1日の利用上限に達しました。日本時間の午後5時ごろに自動で再開します${tag}`
+      : `Gemini の1分あたりの利用上限に達しました。少し待って自動で再開します${tag}`)
+  }
+  if ([500, 503, 504].includes(res.status)) throw new Error(`Gemini が混み合っています（${res.status}）。少し待って自動で再開します`)
   if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
   const j = await res.json()
+  const cand = j.candidates?.[0]
   // deno-lint-ignore no-explicit-any
-  return (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('')
+  const out = (cand?.content?.parts || []).map((p: any) => p.text || '').join('')
+  const u = j.usageMetadata || {}
+  console.log(`[gemini] ok model=${j.modelVersion || ''} in=${u.promptTokenCount ?? '?'} out=${u.candidatesTokenCount ?? '?'} finish=${cand?.finishReason || ''}`)
+  if (!out) console.log(`[gemini] empty finishReason=${cand?.finishReason} block=${j.promptFeedback?.blockReason || ''}`)
+  return out
 }
 
 async function image(prompt: string) {
@@ -140,6 +164,7 @@ Deno.serve(async req => {
     const text = provider === 'openai' ? await openai(args) : provider === 'gemini' ? await gemini(args) : await claude(args)
     return json({ text })
   } catch (e) {
+    console.log(`[ls-ai] error: ${e instanceof Error ? e.message : String(e)}`)
     // invoke() は 2xx 以外だと中身を読まないので、エラーも 200 で返す
     return json({ error: e instanceof Error ? e.message : String(e) }, 200)
   }

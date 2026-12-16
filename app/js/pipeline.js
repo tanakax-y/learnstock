@@ -17,6 +17,7 @@ const emit = () => dispatchEvent(new CustomEvent('ls-queue', { detail: { ...queu
 const running = new Set()
 const PAUSE_KEY = 'ls-ai-pause'
 let resumeTimer = null
+const deferred = new Map() // 資料ID → 混雑などで後回しにした時刻
 let busyStreak = 0
 
 // Gemini の1日の枠が戻るまで（アメリカ太平洋時間の0時＝日本時間の午後5時ごろ）の時間
@@ -50,7 +51,9 @@ export async function processQueue({ auto = false } = {}) {
   for (const it of store.where('items', i => i.status === 'processing' && !running.has(i.id) && Date.now() - new Date(i.updated_at) > 6e5)) store.patch('items', it.id, { status: 'queued' })
   // 混雑や上限でエラーになったものは、自動でもう一度並べる
   requeueErrors({ onlyTransient: true })
-  const todo = () => store.where('items', i => i.status === 'queued').sort((a, b) => a.created_at < b.created_at ? -1 : 1)
+  // 混雑などで失敗した資料は列の後ろに回し、同じ1件で止まり続けないようにする
+  const todo = () => store.where('items', i => i.status === 'queued')
+    .sort((a, b) => ((deferred.get(a.id) || 0) - (deferred.get(b.id) || 0)) || (a.created_at < b.created_at ? -1 : 1))
   let list = todo()
   if (!list.length) { emit(); return }
   Object.assign(queue, { running: true, done: 0, total: list.length, errors: 0 })
@@ -69,9 +72,10 @@ export async function processQueue({ auto = false } = {}) {
         if (kind) {
           // 待てば直るので、エラーにせず処理待ちに戻して休む
           store.patch('items', it.id, { status: 'queued', error: '' })
+          deferred.set(it.id, Date.now())
           if (kind === 'daily') pauseFor(msToQuotaReset(), 'Gemini の1日の上限に達したため')
           else if (kind === 'rate') pauseFor(70000, 'Gemini の1分あたりの上限に達したため')
-          else { busyStreak++; pauseFor(Math.min(15 * 60000, 30000 * 2 ** (busyStreak - 1)), 'Gemini が混み合っているため') }
+          else { busyStreak++; pauseFor(Math.min(2 * 60000, 20000 * busyStreak), 'Gemini が混み合っているため') } // 混雑は数十秒で直ることが多いので、長く休まない
           break
         }
         queue.errors++; console.warn('処理に失敗', it.title, e)
