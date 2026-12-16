@@ -424,3 +424,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .hist-row .chip { margin-right: 4px; vertical-align: 1px; }
 .heat i { cursor: pointer; }
 @media (max-width: 600px) { .hist-row { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; } }
+
+/* 考えを深める問いの仮説（折りたたみ） */
+.qhyp { margin-top: 2px; }
+.qhyp > summary { font-size: 13px; }
+.qhyp-pager { gap: 6px; align-items: center; margin-bottom: 6px; }
+.qhyp-pager .icon-btn { width: 32px; height: 32px; }
+.qhyp-pager .icon-btn[disabled] { opacity: .35; cursor: default; }

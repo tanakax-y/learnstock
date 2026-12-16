@@ -221,6 +221,8 @@ export function applyAnalysis(item, out, cands = [], { truncated = false, transc
     summary: {
       tldr: s.tldr || '', short: s.short || '', points: (s.points || []).slice(0, 15), detail_md: s.detail_md || '',
       why_it_matters: s.why_it_matters || '', questions: (s.questions || []).slice(0, 4),
+      // 問いごとの仮説（[問いの番号][何案目]）。「別の回答」で後から足せる
+      q_hyps: (s.questions || []).slice(0, 4).map((_, i) => { const h = String((s.question_hypotheses || [])[i] || '').trim(); return h ? [h] : [] }),
     },
     importance: clamp(Math.round(Number(out.importance) || 3), 1, 5),
     est_minutes: Math.max(1, Math.round(Number(out.est_minutes) || 5)),
@@ -371,16 +373,39 @@ export async function askStock(question) {
   return { ...out, sources }
 }
 
+// ---------- 考えを深める問いの仮説（item.summary.q_hyps[問いの番号] に何案でも足せる） ----------
+/** 問い i に、これまでと違う見方の仮説を1つ足す。仮説がまだ無い（古い資料）ときは最初の仮説になる */
+export async function addQuestionHypothesis(itemId, i) {
+  const it = store.get('items', itemId)
+  const question = it?.summary?.questions?.[i]
+  if (!question) throw new Error('問いが見つかりません')
+  const previous = (it.summary.q_hyps?.[i] || []).slice(-4)
+  const material = (await materialFor({ type: 'item', id: itemId })).material.slice(0, 12000)
+  const out = await generateJSON(P.altQuestionHypothesis({ question, material, previous }))
+  const md = String(out?.answer_md || '').trim()
+  if (!md) throw new AIError('AIの返答が空でした')
+  const now = store.get('items', itemId)
+  const q_hyps = (now.summary.questions || []).map((_, k) => [...(now.summary.q_hyps?.[k] || [])])
+  q_hyps[i].push(md)
+  store.patch('items', itemId, { summary: { ...now.summary, q_hyps } })
+  return q_hyps[i].length - 1
+}
+
 // ---------- 問い・要点を深める（creations の kind 'ponder' に保存。data.type は 'question' か 'point'） ----------
 export const findPonder = (itemId, type, text) => store.find('creations', c => c.kind === 'ponder' && c.ref_id === (itemId || null) && c.data?.type === type && c.data?.text === text)
 
 /** 問い・要点を保存（保存済みならそれを返す） */
-export function savePonder({ itemId = null, type = 'question', text }) {
+export function savePonder({ itemId = null, type = 'question', text, hypothesisMd = '' }) {
   text = String(text || '').trim()
   if (!text) throw new Error('内容が空です')
+  // 要約タブで見ていた仮説があれば引き継ぐ（作り直しの手間と API 代を省く）
+  const hypothesis = hypothesisMd ? { answer_md: hypothesisMd, assumptions: [], counterpoints: [], next_questions: [], at: nowISO(), from: 'summary' } : null
   const hit = findPonder(itemId, type, text)
-  if (hit) return hit
-  const row = store.insert('creations', { kind: 'ponder', ref_type: itemId ? 'item' : null, ref_id: itemId, title: text.slice(0, 120), data: { type, text, my_view: '', hypothesis: null, chat: [], conclusion_md: '' } })
+  if (hit) {
+    if (hypothesis && !hit.data?.hypothesis) patchPonder(hit.id, { hypothesis })
+    return store.get('creations', hit.id)
+  }
+  const row = store.insert('creations', { kind: 'ponder', ref_type: itemId ? 'item' : null, ref_id: itemId, title: text.slice(0, 120), data: { type, text, my_view: '', hypothesis, chat: [], conclusion_md: '' } })
   log('ponder_saved', { ref_id: row.id, ref_table: 'creations', meta: { type } })
   return row
 }

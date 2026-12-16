@@ -1,7 +1,7 @@
 // 問い・要点を深める: 保存した「考えを深める問い」や「要点」ごとに、自分の考え・AI の仮説・壁打ち・結論を残す
 import { html, useState, useEffect, useRef, useStore, useRun, Icon, TopBar, Markdown, Spinner, Empty, toast, go } from '../ui.js'
 import * as store from '../store.js'
-import { savePonder, patchPonder, ponderHypothesis, ponderSend, ponderConclude } from '../pipeline.js'
+import { savePonder, patchPonder, ponderHypothesis, ponderSend, ponderConclude, addQuestionHypothesis } from '../pipeline.js'
 import { aiReady, relTime } from '../model.js'
 
 export const PONDER_TYPES = { question: '問い', point: '要点' }
@@ -138,18 +138,50 @@ export function PonderView({ params, query }) {
   </div>`
 }
 
-/** 要約タブの要点・問いの横に置く操作 */
-export function PonderActions({ itemId, type, text }) {
+/** 要約タブの要点・問いの横に置く操作（hypothesisMd: 要約タブで見ている仮説。保存時に引き継ぐ） */
+export function PonderActions({ itemId, type, text, hypothesisMd = '' }) {
   useStore()
   const saved = store.find('creations', c => c.kind === 'ponder' && c.ref_id === itemId && c.data?.type === type && c.data?.text === text)
-  const open = (act = '') => { const row = saved || savePonder({ itemId, type, text }); go('/ponder/' + row.id + (act ? '?do=' + act : '')) }
-  const save = () => { if (saved) return open(); savePonder({ itemId, type, text }); toast(`${PONDER_TYPES[type]}を保存しました`) }
+  const open = (act = '') => { const row = savePonder({ itemId, type, text, hypothesisMd }); go('/ponder/' + row.id + (act ? '?do=' + act : '')) }
+  const save = () => { if (saved) return open(); savePonder({ itemId, type, text, hypothesisMd }); toast(`${PONDER_TYPES[type]}を保存しました`) }
   const star = html`<button class=${'ponder-star' + (saved ? ' on' : '')} onClick=${save} aria-label=${saved ? '保存済み（開く）' : '保存'} title=${saved ? '保存済み・押すと開きます' : '保存'}><${Icon} name="star" /></button>`
   if (type === 'point') return star
   return html`<span class="ponder-acts">${star}
-    <button class="btn sm ghost" onClick=${() => open('hyp')}><${Icon} name="sparkles" />AIの仮説</button>
     <button class="btn sm ghost" onClick=${() => open('chat')}><${Icon} name="ask" />壁打ち</button>
   </span>`
+}
+
+/** 要約タブの「考えを深める問い」1つ分: 問い・操作・折りたたみの AI の仮説（何案でも） */
+export function SummaryQuestion({ item, i }) {
+  const q = item.summary.questions[i]
+  const hyps = item.summary.q_hyps?.[i] || []
+  const [open, setOpen] = useState(false)
+  const [k, setK] = useState(0)
+  const [busy, run] = useRun()
+  const cur = Math.min(k, Math.max(0, hyps.length - 1))
+  const md = hyps[cur] || ''
+  const more = () => run('alt', async () => { const n = await addQuestionHypothesis(item.id, i); setK(n) }, hyps.length ? '別の回答を作りました' : '仮説を作りました')
+  return html`<div class="ponder-q">
+    <p>${q}</p>
+    <${PonderActions} itemId=${item.id} type="question" text=${q} hypothesisMd=${md} />
+    <details class="more qhyp" open=${open} onToggle=${e => setOpen(e.currentTarget.open)}>
+      <summary>AIの仮説${hyps.length > 1 ? `（${hyps.length}案）` : ''}</summary>
+      ${hyps.length === 0 ? html`<p class="small muted mt">${busy ? '考えています…' : 'この資料には、まだ仮説がありません（仮説を作る前に整理した資料です）。'}</p>`
+        : html`<div class="mt">
+          ${hyps.length > 1 && html`<div class="row qhyp-pager">
+            <button class="icon-btn" disabled=${cur === 0} onClick=${() => setK(cur - 1)} aria-label="前の仮説"><${Icon} name="back" /></button>
+            <span class="small num">仮説 ${cur + 1} / ${hyps.length}</span>
+            <button class="icon-btn" disabled=${cur >= hyps.length - 1} onClick=${() => setK(cur + 1)} aria-label="次の仮説"><${Icon} name="next" /></button>
+          </div>`}
+          <${Markdown} text=${md} />
+        </div>`}
+      <div class="row mt">
+        <button class="btn sm" disabled=${!aiReady() || busy} onClick=${more}>${busy ? html`<${Spinner} />` : html`<${Icon} name="sparkles" />`}${hyps.length ? '別の回答を作る' : '仮説を作る'}</button>
+        ${md && html`<button class="btn sm ghost" onClick=${() => { const row = savePonder({ itemId: item.id, type: 'question', text: q, hypothesisMd: md }); go('/ponder/' + row.id + '?do=chat') }}><${Icon} name="ask" />この仮説で壁打ち</button>`}
+      </div>
+      ${md && html`<p class="hint mt">AI の仮説です。誤りを含むことがあります。</p>`}
+    </details>
+  </div>`
 }
 
 /** #/ponder は一覧、#/ponder/:id は1件 */

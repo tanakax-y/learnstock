@@ -37,7 +37,7 @@ function sizeGuide(len, kind) {
   return {
     points: '要点を5〜8個。それぞれ1〜2文',
     detail: '見出し(###)付きの詳しい要約。Markdown で 800〜1500字。数字・固有名詞・因果関係を落とさない',
-    cards: '6〜10問', maxTokens: 16000,
+    cards: '6〜10問', maxTokens: 20000,
   }
 }
 
@@ -70,7 +70,8 @@ ${candidates.length ? candidates.map(c => `[${c.i}] ${c.date}｜${c.title}｜${c
     "points": ["${g.points}"],
     "detail_md": "${g.detail}",
     "why_it_matters": "なぜ重要か・仕事やキャリアへの示唆（150字程度）",
-    "questions": ["考えを深める問いを2〜3個"]
+    "questions": ["考えを深める問いを2〜3個"],
+    "question_hypotheses": ["questions と同じ順で、各問いへの AI の仮説の回答。Markdown 200〜400字。断定せず、根拠（資料のどこから言えるか）と前提を示し、最後に「反対の見方」を1文添える"]
   },
   "importance": "1〜5 の整数（業界の大きな変化・長く効く知識ほど高い）",
   "est_minutes": "原文を読む（動画・音声なら再生する）のにかかる分数（整数）",
@@ -342,4 +343,23 @@ JSON の形:
   "conclusion_md": "Markdown。### 今の結論 / ### 根拠 / ### まだ分からないこと / ### 次にやること の4つの見出しで、合わせて400〜800字。利用者自身の言葉と考えを中心にまとめる"
 }`
   return { system: PONDER_BASE, prompt, maxTokens: 4000 }
+}
+
+/** 考えを深める問いへの「別の」仮説（これまでの仮説と違う見方で） */
+export function altQuestionHypothesis({ question, material, previous }) {
+  const prompt = `次の問いに対する「仮説としての回答」を、これまでの仮説とははっきり違う見方で1つ作ってください。
+立場・前提・時間軸・誰の視点か（経営者/現場/顧客/競合など）のどれかを変えて考えます。資料にないことは「（補足）」と書きます。
+
+## 問い
+${question}
+
+## これまでの仮説（これらと同じ結論・同じ切り口は避ける）
+${previous.map((p, i) => `### 仮説${i + 1}\n${p}`).join('\n\n') || '（まだありません）'}
+
+## もとの資料
+${material || '（資料なし。一般知識で考えてください）'}
+
+JSON の形:
+{ "answer_md": "1行目に **見方: （どんな切り口か10〜20字）** と書き、続けて仮説の回答。Markdown 200〜400字。根拠と前提を示し、最後に「反対の見方」を1文添える" }`
+  return { system: BASE, prompt, maxTokens: 3000 }
 }
