@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0f4c5c"/>
-  <g fill="none" stroke="#bfe3ee" stroke-width="14" stroke-linecap="round" transform="rotate(-18 256 270)">
-    <ellipse cx="256" cy="270" rx="196" ry="128" opacity=".45"/>
-    <ellipse cx="256" cy="270" rx="140" ry="90" opacity=".7"/>
+  <rect width="512" height="512" rx="112" fill="#d6127e"/>
+  <g fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" transform="rotate(-18 256 270)">
+    <ellipse cx="256" cy="270" rx="196" ry="128" opacity=".4"/>
+    <ellipse cx="256" cy="270" rx="140" ry="90" opacity=".65"/>
     <ellipse cx="256" cy="270" rx="84" ry="54"/>
   </g>
-  <path d="M96 408 C 170 360, 200 300, 256 270" fill="none" stroke="#d6127e" stroke-width="16" stroke-linecap="round" stroke-dasharray="2 30"/>
-  <circle cx="256" cy="270" r="30" fill="#d6127e"/>
-  <circle cx="256" cy="270" r="11" fill="#fbfbf2"/>
+  <path d="M96 408 C 170 360, 200 300, 256 270" fill="none" stroke="#fbfbf2" stroke-width="16" stroke-linecap="round" stroke-dasharray="2 30"/>
+  <circle cx="256" cy="270" r="30" fill="#fbfbf2"/>
+  <circle cx="256" cy="270" r="12" fill="#0f4c5c"/>
 </svg>
