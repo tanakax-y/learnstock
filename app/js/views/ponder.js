@@ -1,0 +1,156 @@
+// 問い・要点を深める: 保存した「考えを深める問い」や「要点」ごとに、自分の考え・AI の仮説・壁打ち・結論を残す
+import { html, useState, useEffect, useRef, useStore, useRun, Icon, TopBar, Markdown, Spinner, Empty, toast, go } from '../ui.js'
+import * as store from '../store.js'
+import { savePonder, patchPonder, ponderHypothesis, ponderSend, ponderConclude } from '../pipeline.js'
+import { aiReady, relTime } from '../model.js'
+
+export const PONDER_TYPES = { question: '問い', point: '要点' }
+const ponders = () => store.where('creations', c => c.kind === 'ponder' && c.data)
+
+/** 一覧 */
+export function PonderList({ query }) {
+  useStore()
+  const [filter, setFilter] = useState(query.get('type') || 'all')
+  const [text, setText] = useState('')
+  const all = ponders().sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
+  const list = filter === 'all' ? all : all.filter(c => c.data.type === filter)
+  const add = e => {
+    e.preventDefault()
+    if (!text.trim()) return
+    const row = savePonder({ type: 'question', text })
+    setText('')
+    go('/ponder/' + row.id)
+  }
+  return html`<div>
+    <${TopBar} title="問い・要点" sub="保存した問いと要点。自分の考えを書き、AI の仮説や壁打ちで深めます" />
+    <form class="card row nowrap mb" onSubmit=${add}>
+      <input class="input grow" placeholder="自分の問いを追加（例: うちの部署で AI エージェントに任せられる仕事は？）" value=${text} onInput=${e => setText(e.target.value)} aria-label="新しい問い" />
+      <button class="btn primary" disabled=${!text.trim()}><${Icon} name="add" />追加</button>
+    </form>
+    <div class="chips mb">
+      ${[['all', 'すべて'], ['question', '問い'], ['point', '要点']].map(([k, l]) => html`<button class=${'chip' + (filter === k ? ' on' : '')} onClick=${() => setFilter(k)}>${l} ${k === 'all' ? all.length : all.filter(c => c.data.type === k).length}</button>`)}
+    </div>
+    ${list.length === 0 ? html`<${Empty} title="まだ保存していません" text="資料の「要約」タブで、要点や「考えを深める問い」の ☆ を押すとここに集まります。" />` : html`<section class="card"><div class="list">
+      ${list.map(c => {
+        const d = c.data, it = c.ref_id ? store.get('items', c.ref_id) : null
+        return html`<a class="li" href=${'#/ponder/' + c.id}>
+          <div class="li-meta">
+            <span class=${'chip ' + (d.type === 'point' ? 'sea' : 'brown')}>${PONDER_TYPES[d.type]}</span>
+            ${d.my_view?.trim() && html`<span>自分の考えあり</span>`}
+            ${d.hypothesis && html`<span>${d.type === 'point' ? '掘り下げ' : '仮説'}あり</span>`}
+            ${d.chat?.length > 0 && html`<span>壁打ち ${Math.ceil(d.chat.length / 2)}回</span>`}
+            ${d.conclusion_md && html`<span>結論あり</span>`}
+            <span>${relTime(c.updated_at)}</span>
+          </div>
+          <div class="li-title">${d.text}</div>
+          ${it && html`<div class="small muted">${it.title}</div>`}
+        </a>`
+      })}
+    </div></section>`}
+  </div>`
+}
+
+/** 1つの問い・要点 */
+export function PonderView({ params, query }) {
+  useStore()
+  const c = store.get('creations', params.id)
+  const [busy, run] = useRun()
+  const [view, setView] = useState(c?.data?.my_view || '')
+  const [msg, setMsg] = useState('')
+  const [pending, setPending] = useState('')
+  const chatEnd = useRef(null)
+  const input = useRef(null)
+  // 要約タブの「AIの仮説」「壁打ち」から来たとき
+  useEffect(() => {
+    if (!c) return
+    const act = query.get('do')
+    if (act === 'hyp' && !c.data.hypothesis && aiReady()) run('hyp', () => ponderHypothesis(c.id))
+    if (act === 'chat') setTimeout(() => input.current?.focus(), 50)
+  }, [params.id])
+  useEffect(() => { if (pending || c?.data?.chat?.length) chatEnd.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [c?.data?.chat?.length, pending])
+  if (!c || c.kind !== 'ponder') return html`<${Empty} title="見つかりません" text="削除されたか、まだ同期されていません。"><a class="btn" href="#/ponder">問い・要点へ</a><//>`
+  const d = c.data, it = c.ref_id ? store.get('items', c.ref_id) : null
+  const isPoint = d.type === 'point'
+  const saveView = () => { if (view !== (d.my_view || '')) { patchPonder(c.id, { my_view: view }); toast('自分の考えを保存しました') } }
+  const send = () => {
+    const m = msg.trim()
+    if (!m || busy) return
+    saveView()
+    setMsg(''); setPending(m)
+    run('chat', async () => { try { await ponderSend(c.id, m) } catch (e) { setMsg(m); throw e } finally { setPending('') } })
+  }
+  const del = () => { if (confirm(`この${PONDER_TYPES[d.type]}と、書いた考え・壁打ちを削除しますか？`)) { store.remove('creations', c.id); go('/ponder') } }
+  const h = d.hypothesis
+  // 保存済みの会話のうち、送信直後で AI の返事待ちのものは pending として出す
+  const chat = (d.chat || []).filter((m, i, arr) => !(pending && i === arr.length - 1 && m.role === 'user' && m.text === pending))
+
+  return html`<div class="stack" style="gap:16px">
+    <${TopBar} title=${PONDER_TYPES[d.type]} sub=${'保存 ' + relTime(c.created_at)} backTo="">
+      <button class="icon-btn" onClick=${del} aria-label="削除" title="削除"><${Icon} name="trash" /></button>
+    <//>
+    <section class="card">
+      <p class="tldr">${d.text}</p>
+      ${it && html`<p class="small mt">出典: <a href=${'#/item/' + it.id}>${it.title}</a></p>`}
+    </section>
+
+    <section class="card">
+      <h2 class="mb">自分の考え</h2>
+      <textarea class="textarea" style="min-height:120px" value=${view} onInput=${e => setView(e.target.value)} onBlur=${saveView} placeholder=${isPoint ? 'この要点について思うこと・自分の仕事への当てはめ・疑問など' : 'まず自分なりの答えを書いてみる（箇条書きでも OK）'} aria-label="自分の考え"></textarea>
+      <div class="row mt"><button class="btn sm" onClick=${saveView}>保存</button><span class="hint">AI の仮説や壁打ちは、ここに書いた考えを踏まえて返します。</span></div>
+    </section>
+
+    <section class="card">
+      <div class="row spread mb"><h2>${isPoint ? 'AI の掘り下げ' : 'AI の仮説'}</h2>
+        <button class=${'btn sm ' + (h ? 'ghost' : 'primary')} disabled=${!aiReady() || busy} onClick=${() => { saveView(); run('hyp', () => ponderHypothesis(c.id), h ? '作り直しました' : '') }}>${busy === 'hyp' ? html`<${Spinner} />` : html`<${Icon} name="sparkles" />`}${h ? '作り直す' : isPoint ? '掘り下げてもらう' : '仮説の回答を作る'}</button>
+      </div>
+      ${!aiReady() && html`<p class="note warn">AI が未接続です（<a href="#/settings">設定</a>）。</p>`}
+      ${busy === 'hyp' && !h && html`<p class="row muted"><${Spinner} /> 考えています…</p>`}
+      ${!h && busy !== 'hyp' && aiReady() && html`<p class="small muted">${isPoint ? '背景・反対の見方・仕事への効き方を AI が掘り下げます。' : '自分の考えを書いてから作ると、良い点と見落としも指摘します。'}</p>`}
+      ${h && html`<div class="stack">
+        <${Markdown} text=${h.answer_md} />
+        ${h.assumptions?.length > 0 && html`<div><b class="small">前提</b><ul class="mt">${h.assumptions.map(x => html`<li>${x}</li>`)}</ul></div>`}
+        ${h.counterpoints?.length > 0 && html`<div class="why"><b class="small">反対の見方・弱点</b><ul class="mt" style="margin-top:4px">${h.counterpoints.map(x => html`<li>${x}</li>`)}</ul></div>`}
+        ${h.next_questions?.length > 0 && html`<div><b class="small">さらに考える問い</b>（押すと壁打ちに入れます）<div class="chips mt">${h.next_questions.map(q => html`<button class="chip" onClick=${() => { setMsg(q); input.current?.focus() }}>${q}</button>`)}</div></div>`}
+        <p class="hint">AI の回答は仮説です。誤りを含むことがあります。</p>
+      </div>`}
+    </section>
+
+    <section class="card">
+      <h2 class="mb">壁打ち</h2>
+      ${chat.length === 0 && !pending && html`<p class="small muted mb">考えをぶつけると、AI が良い点・弱い点・別の見方を返し、次の問いを投げかけます。</p>`}
+      <div class="ponder-chat">
+        ${chat.map(m => html`<div class=${'ponder-msg ' + m.role}>${m.role === 'ai' ? html`<${Markdown} text=${m.text} />` : m.text}</div>`)}
+        ${pending && html`<div class="ponder-msg user">${pending}</div><div class="ponder-msg ai"><span class="row muted"><${Spinner} /> 考えています…</span></div>`}
+        <div ref=${chatEnd}></div>
+      </div>
+      <textarea ref=${input} class="textarea mt" style="min-height:80px" value=${msg} onInput=${e => setMsg(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send() } }} placeholder="自分の考えや疑問をぶつける（Ctrl＋Enter で送信）" aria-label="壁打ちの発言"></textarea>
+      <div class="row mt">
+        <button class="btn primary" disabled=${!aiReady() || busy || !msg.trim()} onClick=${send}>${busy === 'chat' ? html`<${Spinner} />` : html`<${Icon} name="ask" />`}送る</button>
+        ${d.chat?.length >= 2 && html`<button class="btn sm ghost" disabled=${!aiReady() || busy} onClick=${() => run('sum', () => ponderConclude(c.id), '結論をまとめました')}>${busy === 'sum' ? html`<${Spinner} />` : html`<${Icon} name="check" />`}ここまでを結論にまとめる</button>`}
+      </div>
+    </section>
+
+    ${d.conclusion_md && html`<section class="card">
+      <h2 class="mb">今の結論</h2>
+      <${Markdown} text=${d.conclusion_md} />
+      <p class="hint mt">${relTime(d.conclusion_at)} にまとめました。壁打ちを続けたら、もう一度まとめ直せます。</p>
+    </section>`}
+  </div>`
+}
+
+/** 要約タブの要点・問いの横に置く操作 */
+export function PonderActions({ itemId, type, text }) {
+  useStore()
+  const saved = store.find('creations', c => c.kind === 'ponder' && c.ref_id === itemId && c.data?.type === type && c.data?.text === text)
+  const open = (act = '') => { const row = saved || savePonder({ itemId, type, text }); go('/ponder/' + row.id + (act ? '?do=' + act : '')) }
+  const save = () => { if (saved) return open(); savePonder({ itemId, type, text }); toast(`${PONDER_TYPES[type]}を保存しました`) }
+  const star = html`<button class=${'ponder-star' + (saved ? ' on' : '')} onClick=${save} aria-label=${saved ? '保存済み（開く）' : '保存'} title=${saved ? '保存済み・押すと開きます' : '保存'}><${Icon} name="star" /></button>`
+  if (type === 'point') return star
+  return html`<span class="ponder-acts">${star}
+    <button class="btn sm ghost" onClick=${() => open('hyp')}><${Icon} name="sparkles" />AIの仮説</button>
+    <button class="btn sm ghost" onClick=${() => open('chat')}><${Icon} name="ask" />壁打ち</button>
+  </span>`
+}
+
+/** #/ponder は一覧、#/ponder/:id は1件 */
+export function Ponder(props) { return props.params.id ? html`<${PonderView} ...${props} />` : html`<${PonderList} ...${props} />` }

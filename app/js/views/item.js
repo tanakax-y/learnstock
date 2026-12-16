@@ -5,6 +5,7 @@ import { setItemState, toggleLater, archiveItem, deleteItem, topicPath } from '.
 import { relatedItems, topicTimeline } from '../related.js'
 import { QuizRunner } from './review.js'
 import { CreatePanel } from './create.js'
+import { PonderActions } from './ponder.js'
 import { stage, STAGE_LABEL } from '../srs.js'
 import { ITEM_KINDS, ITEM_REL, TERM_KINDS, VIA, aiReady, isYouTube, fmtDate, itemDate, relTime } from '../model.js'
 
@@ -75,10 +76,10 @@ function SummaryTab({ item, s }) {
       <p class="tldr">${s.tldr}</p>
       ${s.short && html`<p class="mt" style="white-space:pre-line;line-height:1.8">${s.short}</p>`}
     </section>
-    ${s.points?.length > 0 && html`<section class="card"><h2 class="mb">要点</h2><ol class="points">${s.points.map(p => html`<li><span>${p}</span></li>`)}</ol></section>`}
+    ${s.points?.length > 0 && html`<section class="card"><h2 class="mb">要点</h2><ol class="points ponderable">${s.points.map(p => html`<li><span>${p}</span><${PonderActions} itemId=${item.id} type="point" text=${p} /></li>`)}</ol><p class="hint mt">☆ で要点を保存すると「問い・要点」で考えを深められます。</p></section>`}
     ${s.why_it_matters && html`<div class="why"><b class="small">なぜ重要か</b><p class="mt" style="margin-top:4px">${s.why_it_matters}</p></div>`}
     ${s.detail_md && html`<details class="more" open=${innerWidth > 900}><summary>詳しい要約</summary><${Markdown} text=${s.detail_md} /></details>`}
-    ${s.questions?.length > 0 && html`<section class="card flat"><h3>考えを深める問い</h3><ul class="mt">${s.questions.map(x => html`<li>${x}</li>`)}</ul><p class="hint mt">「メモ」タブに自分の考えを書いておくと記憶に残ります。</p></section>`}
+    ${s.questions?.length > 0 && html`<section class="card flat"><h3>考えを深める問い</h3><div class="ponder-qs mt">${s.questions.map(x => html`<div class="ponder-q"><p>${x}</p><${PonderActions} itemId=${item.id} type="question" text=${x} /></div>`)}</div><p class="hint mt">☆ で保存、「AIの仮説」で仮説の回答、「壁打ち」で AI と考えを深められます（<a href="#/ponder">問い・要点</a>に集まります）。</p></section>`}
     <div class="chips">
       ${topics.map(t => html`<a class="chip on" href=${'#/topic/' + t.id}>${topicPath(t.id).map(x => x.name).join(' › ')}</a>`)}
       ${(item.tags || []).map(t => html`<a class="chip" href=${'#/library?q=' + encodeURIComponent(t)}>#${t}</a>`)}

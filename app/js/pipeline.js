@@ -371,4 +371,59 @@ export async function askStock(question) {
   return { ...out, sources }
 }
 
+// ---------- 問い・要点を深める（creations の kind 'ponder' に保存。data.type は 'question' か 'point'） ----------
+export const findPonder = (itemId, type, text) => store.find('creations', c => c.kind === 'ponder' && c.ref_id === (itemId || null) && c.data?.type === type && c.data?.text === text)
+
+/** 問い・要点を保存（保存済みならそれを返す） */
+export function savePonder({ itemId = null, type = 'question', text }) {
+  text = String(text || '').trim()
+  if (!text) throw new Error('内容が空です')
+  const hit = findPonder(itemId, type, text)
+  if (hit) return hit
+  const row = store.insert('creations', { kind: 'ponder', ref_type: itemId ? 'item' : null, ref_id: itemId, title: text.slice(0, 120), data: { type, text, my_view: '', hypothesis: null, chat: [], conclusion_md: '' } })
+  log('ponder_saved', { ref_id: row.id, ref_table: 'creations', meta: { type } })
+  return row
+}
+export function patchPonder(id, patch) {
+  const c = store.get('creations', id)
+  if (c) store.patch('creations', id, { data: { ...c.data, ...patch } })
+}
+
+async function ponderContext(c) {
+  let material = ''
+  if (c.ref_type === 'item' && store.get('items', c.ref_id)) material = (await materialFor({ type: 'item', id: c.ref_id })).material.slice(0, 12000)
+  const h = c.data.hypothesis
+  return { type: c.data.type, text: c.data.text, material, myView: c.data.my_view, hypothesis: h ? [h.answer_md, ...(h.counterpoints || []).map(x => '- 反対の見方: ' + x)].join('\n') : '' }
+}
+
+/** 問いには仮説の回答、要点には掘り下げを作る */
+export async function ponderHypothesis(id) {
+  const c = store.get('creations', id)
+  const out = await generateJSON(P.ponderHypothesis(await ponderContext(c)))
+  if (!out?.answer_md) throw new AIError('AIの返答が空でした')
+  patchPonder(id, { hypothesis: { answer_md: out.answer_md, assumptions: out.assumptions || [], counterpoints: out.counterpoints || [], next_questions: out.next_questions || [], at: nowISO() } })
+}
+
+/** 壁打ち: 利用者の発言を保存して AI の返事を足す */
+export async function ponderSend(id, message) {
+  message = String(message || '').trim()
+  if (!message) return
+  let c = store.get('creations', id)
+  const history = (c.data.chat || []).slice(-20)
+  patchPonder(id, { chat: [...(c.data.chat || []), { role: 'user', text: message, at: nowISO() }] })
+  const reply = String(await generate({ ...P.ponderReply({ ...(await ponderContext(c)), history, message }) }) || '').trim()
+  if (!reply) throw new AIError('AIの返答が空でした')
+  c = store.get('creations', id)
+  patchPonder(id, { chat: [...(c.data.chat || []), { role: 'ai', text: reply, at: nowISO() }] })
+  log('ponder_chat', { ref_id: id, ref_table: 'creations' })
+}
+
+/** 壁打ちを「今の結論」にまとめる */
+export async function ponderConclude(id) {
+  const c = store.get('creations', id)
+  const out = await generateJSON(P.ponderConclude({ ...(await ponderContext(c)), history: (c.data.chat || []).slice(-40) }))
+  if (!out?.conclusion_md) throw new AIError('AIの返答が空でした')
+  patchPonder(id, { conclusion_md: out.conclusion_md, conclusion_at: nowISO() })
+}
+
 export const isNormEq = (a, b) => norm(a) === norm(b)

@@ -6,12 +6,12 @@ import { stage } from './srs.js'
 export const XP = {
   item_added: 1, item_skimmed: 3, item_read: 10, item_studied: 5,
   card_review: 1, quiz_correct: 2, term_added: 2, term_mastered: 10,
-  feed_skim: 1, creation: 5, weekly: 10, badge: 20,
+  feed_skim: 1, creation: 5, weekly: 10, badge: 20, ponder_saved: 1, ponder_chat: 2,
 }
 export const ACT_LABEL = {
   item_added: '資料を追加', item_skimmed: '要約を読んだ', item_read: '読了', item_studied: '学習済',
   card_review: '復習', term_added: '用語を追加', term_mastered: '用語を習熟', feed_skim: 'フォローを確認',
-  creation: '生成', weekly: '週次ふりかえり', badge: 'バッジ獲得',
+  creation: '生成', weekly: '週次ふりかえり', badge: 'バッジ獲得', ponder_saved: '問い・要点を保存', ponder_chat: '壁打ち',
 }
 
 export function log(type, { ref_id = null, ref_table = null, meta = null, xp } = {}) {
@@ -142,7 +142,7 @@ export function totals() {
     english: terms.filter(t => t.kind === 'english').length,
     cards: cards.length, reviews: reviews.length,
     accuracy: reviews.length ? reviews.filter(a => a.meta?.correct).length / reviews.length : 0,
-    creations: store.count('creations'),
+    creations: store.where('creations', c => c.kind !== 'ponder').length,
     topics: store.count('topics'),
   }
 }

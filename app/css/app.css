@@ -400,3 +400,20 @@ ol.small li { line-height: 1.7; }
 input[type=range] { width: 100%; accent-color: var(--accent); }
 .cols.pair > div { display: flex; align-items: flex-end; gap: 2px; height: 100%; }
 .cols.pair i { flex: 1; }
+
+/* 問い・要点を深める */
+.points.ponderable li { grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; }
+.ponder-star { width: 30px; height: 30px; display: inline-grid; place-items: center; border: 0; background: transparent; color: var(--muted); border-radius: 8px; cursor: pointer; flex: none; }
+.ponder-star svg { width: 18px; height: 18px; }
+.ponder-star:hover { background: var(--panel-2); color: var(--ink); }
+.ponder-star.on { color: var(--accent); }
+.ponder-star.on svg { fill: currentColor; }
+.ponder-qs { display: grid; gap: 10px; }
+.ponder-q { display: grid; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.ponder-q:last-child { border-bottom: 0; padding-bottom: 0; }
+.ponder-q p { margin: 0; line-height: 1.6; }
+.ponder-acts { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; margin-left: -6px; }
+.ponder-chat { display: grid; gap: 10px; }
+.ponder-msg { max-width: 88%; padding: 10px 14px; border-radius: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ponder-msg.user { justify-self: end; background: var(--sea-2); color: var(--ink); border-bottom-right-radius: 4px; }
+.ponder-msg.ai { justify-self: start; background: var(--panel-2); border: 1px solid var(--line); border-bottom-left-radius: 4px; white-space: normal; }

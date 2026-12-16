@@ -12,7 +12,7 @@ export function CreatePanel({ refObj }) {
   useStore()
   const [busy, run] = useRun()
   const [style, setStyle] = useState('infographic')
-  const list = store.where('creations', c => c.ref_type === refObj.type && c.ref_id === refObj.id).sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+  const list = store.where('creations', c => c.kind !== 'ponder' && c.ref_type === refObj.type && c.ref_id === refObj.id).sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
   const ok = aiReady()
   const make = (key, fn) => run(key, async () => { const c = await fn(); go('/create/' + c.id) })
   return html`<div class="stack">
@@ -125,7 +125,7 @@ export function CreationView({ params }) {
 
 export function CreationsList() {
   useStore()
-  const list = store.all('creations').sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+  const list = store.where('creations', c => c.kind !== 'ponder').sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
   return list.length ? html`<div class="list">${list.map(c => html`<a class="li" href=${'#/create/' + c.id}><div class="li-meta"><span class="chip sea">${CREATION_KINDS[c.kind]}</span><span>${relTime(c.created_at)}</span></div><div class="li-title">${c.title}</div></a>`)}</div>` : html`<p class="muted small">まだありません。資料やトピックのページの「生成」から作れます。</p>`
 }
 export { toast }

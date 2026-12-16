@@ -273,3 +273,73 @@ ${sources.map(s => `[${s.i}] ${s.date}｜${s.title}\n${s.text}`).join('\n\n')}
 JSON の形: { "answer_md": "回答（Markdown）", "used": ["使った資料の番号"], "followups": ["次に聞くとよい質問を2〜3個"] }`
   return { system: BASE, prompt, maxTokens: 8000 }
 }
+
+// ---------- 問い・要点を深める（保存した問い/要点ごとの仮説・壁打ち） ----------
+const PONDER_BASE = `${BASE}
+- あなたは利用者の「考える相棒」です。答えを押し付けず、利用者が自分の頭で考えを深められるように手伝います。`
+
+const ponderHead = ({ type, text, material, myView }) => `## ${type === 'point' ? '要点' : '問い'}
+${text}
+
+## もとの資料
+${material || '（資料なし。一般知識で考えてください）'}
+
+## 利用者の今の考え
+${myView?.trim() || '（まだ書いていません）'}`
+
+/** 問いには仮説の回答、要点には掘り下げ */
+export function ponderHypothesis({ type, text, material, myView }) {
+  const what = type === 'point'
+    ? `次の要点を掘り下げてください。なぜそう言えるのか（背景・仕組み）、本当にそうか（反対の見方・限界）、利用者の仕事にどう効くかを考えます。`
+    : `次の問いに対する「仮説としての回答」を作ってください。断定ではなく、根拠と前提を明らかにした仮説として書きます。`
+  const prompt = `${what}
+資料にないことは「（補足）」と書いて一般知識で補ってください。利用者の考えが書かれていれば、それを踏まえ、良い点と見落としを具体的に指摘してください。
+
+${ponderHead({ type, text, material, myView })}
+
+JSON の形:
+{
+  "answer_md": "${type === 'point' ? '掘り下げた解説' : '仮説の回答'}（Markdown。見出しや箇条書きで 400〜900字）",
+  "assumptions": ["この${type === 'point' ? '要点' : '仮説'}が成り立つための前提を2〜4個"],
+  "counterpoints": ["反対の見方・弱点・例外を2〜3個"],
+  "next_questions": ["さらに考えるとよい問いを2〜3個"]
+}`
+  return { system: PONDER_BASE, prompt, maxTokens: 6000 }
+}
+
+/** 壁打ちの1往復（プレーンな Markdown で返す） */
+export function ponderReply({ type, text, material, myView, hypothesis, history, message }) {
+  const prompt = `利用者と、次の${type === 'point' ? '要点' : '問い'}について壁打ちをしています。
+
+${ponderHead({ type, text, material, myView })}
+${hypothesis ? `\n## これまでに AI が出した仮説\n${hypothesis}\n` : ''}
+## これまでのやりとり
+${history.length ? history.map(m => `${m.role === 'user' ? '利用者' : 'AI'}: ${m.text}`).join('\n\n') : '（まだありません）'}
+
+## 利用者の今回の発言
+${message}
+
+## 返し方
+- 200〜500字程度。Markdown 可。前置きやあいさつは不要。
+- 利用者の発言の良い点を短く認め、弱いところ・前提・別の見方を具体的に指摘する。
+- 具体例や数字、資料の該当箇所を使う。資料にないことは「（補足）」と書く。
+- 最後に、利用者がさらに考えを進められる問いを1つだけ投げかける。
+- 利用者が答えを求めたときは、はぐらかさずに自分の見解を述べる。`
+  return { system: PONDER_BASE, prompt, maxTokens: 3000, json: false }
+}
+
+/** 壁打ちをまとめる */
+export function ponderConclude({ type, text, material, myView, hypothesis, history }) {
+  const prompt = `次の${type === 'point' ? '要点' : '問い'}についての壁打ちを、利用者が後で読み返せるようにまとめてください。
+
+${ponderHead({ type, text, material, myView })}
+${hypothesis ? `\n## AI の仮説\n${hypothesis}\n` : ''}
+## やりとり
+${history.map(m => `${m.role === 'user' ? '利用者' : 'AI'}: ${m.text}`).join('\n\n')}
+
+JSON の形:
+{
+  "conclusion_md": "Markdown。### 今の結論 / ### 根拠 / ### まだ分からないこと / ### 次にやること の4つの見出しで、合わせて400〜800字。利用者自身の言葉と考えを中心にまとめる"
+}`
+  return { system: PONDER_BASE, prompt, maxTokens: 4000 }
+}
