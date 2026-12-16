@@ -148,6 +148,9 @@ async function gemini(s, { system, prompt, json, maxTokens, video, signal }) {
 async function viaServer(body) {
   const sb = await supabase()
   if (!sb) throw new AIError('サーバー経由で使うには Supabase の設定とログインが必要です')
+  // 約300KB を超えると Supabase に届かず、返事が来ないまま止まるので、送る前に止める
+  const kb = Math.round(new Blob([JSON.stringify(body)]).size / 1024)
+  if (kb > 270) throw new AIError(`送る内容が大きすぎます（約${kb}KB。サーバー経由は約270KBまで）。本文を短くするか、資料を分けてください`)
   const { data, error } = await sb.functions.invoke('ls-ai', { body })
   if (error) throw new AIError(`サーバー: ${error.message}`)
   if (data?.error) throw new AIError(`サーバー: ${data.error}`)

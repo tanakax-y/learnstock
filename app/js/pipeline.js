@@ -10,6 +10,9 @@ import { newSrs } from './srs.js'
 import { settings, aiReady, localDay, dayOf, itemDate, isYouTube, sourceFromUrl, nowISO, clamp, uniq, addDays, norm } from './model.js'
 
 const BODY_LIMIT = 150000
+// サーバー経由では送れる大きさに上限がある（約300KB を超えると Supabase まで届かず止まる）ので、本文を短めに切る
+const SERVER_BODY_LIMIT = 60000
+const bodyLimit = () => settings().provider === 'server' ? SERVER_BODY_LIMIT : BODY_LIMIT
 
 // ---------- キュー ----------
 export const queue = { running: false, current: null, step: '', done: 0, total: 0, errors: 0, pausedUntil: 0, pauseReason: '' }
@@ -123,13 +126,14 @@ export async function processItem(id, { onStep } = {}) {
       }
     }
     if (!text && !video) throw new Error('本文がありません。本文を貼り付けるか、URL を確認してください')
-    const truncated = text.length > BODY_LIMIT
+    const limit = bodyLimit()
+    const truncated = text.length > limit
     const cands = candidatesFor(`${item.title}\n${text.slice(0, 4000)}`, id, 25)
       .map((c, i) => ({ i: i + 1, id: c.id, date: dayOf(itemDate(c)) || String(itemDate(c)).slice(0, 10), title: c.title, tldr: c.summary?.tldr || '' }))
     onStep?.('AIが整理中')
     const p = P.analyze({
       meta: { title: item.title, url: item.url, source: item.source, kind: item.kind, captured_at: dayOf(item.captured_at), published_at: item.published_at, user_note: item.note || undefined, video: video ? '動画を直接見て整理してください' : undefined },
-      text: truncated ? text.slice(0, BODY_LIMIT) : (text || '（本文なし。動画の内容から整理してください）'),
+      text: truncated ? text.slice(0, limit) : (text || '（本文なし。動画の内容から整理してください）'),
       truncated, topics: topicPaths(), knownTerms: topTerms(150), candidates: cands, today: localDay(),
     })
     const out = await generateJSON({ ...p, video })
