@@ -417,3 +417,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .ponder-msg { max-width: 88%; padding: 10px 14px; border-radius: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ponder-msg.user { justify-self: end; background: var(--sea-2); color: var(--ink); border-bottom-right-radius: 4px; }
 .ponder-msg.ai { justify-self: start; background: var(--panel-2); border: 1px solid var(--line); border-bottom-left-radius: 4px; white-space: normal; }
+
+/* 学習履歴 */
+.hist-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+.hist-row a { color: inherit; }
+.hist-row .chip { margin-right: 4px; vertical-align: 1px; }
+.heat i { cursor: pointer; }
+@media (max-width: 600px) { .hist-row { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; } }

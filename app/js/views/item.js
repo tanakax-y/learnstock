@@ -6,6 +6,7 @@ import { relatedItems, topicTimeline } from '../related.js'
 import { QuizRunner } from './review.js'
 import { CreatePanel } from './create.js'
 import { PonderActions } from './ponder.js'
+import { log } from '../gamify.js'
 import { stage, STAGE_LABEL } from '../srs.js'
 import { ITEM_KINDS, ITEM_REL, TERM_KINDS, VIA, aiReady, isYouTube, fmtDate, itemDate, relTime } from '../model.js'
 
@@ -15,7 +16,13 @@ export function ItemView({ params, query }) {
   const [tab, setTab] = useState(query.get('tab') || 'summary')
   const [busy, run] = useRun()
   const item = store.get('items', params.id)
-  useEffect(() => { if (item && !item.opened_at) store.patch('items', item.id, { opened_at: new Date().toISOString() }) }, [params.id])
+  useEffect(() => {
+    if (!item) return
+    if (!item.opened_at) store.patch('items', item.id, { opened_at: new Date().toISOString() })
+    // 学習履歴用に「開いた」を残す（同じ資料は30分に1回まで）
+    const last = store.where('activity', a => a.type === 'item_viewed' && a.ref_id === item.id).reduce((m, a) => a.occurred_at > m ? a.occurred_at : m, '')
+    if (!last || Date.now() - new Date(last) > 30 * 60e3) log('item_viewed', { ref_id: item.id, ref_table: 'items', xp: 0 })
+  }, [params.id])
   if (!item) return html`<${Empty} title="資料が見つかりません" text="削除されたか、まだ同期されていません。"><a class="btn" href="#/library">ライブラリへ</a><//>`
   const s = item.summary || {}
   const cards = store.where('cards', c => c.item_id === item.id)

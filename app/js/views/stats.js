@@ -26,7 +26,7 @@ export function Stats({ query }) {
   const earned = earnedBadges()
   const maxW = Math.max(1, ...wk.map(w => Math.max(w.added, w.consumed)))
   const roots = store.all('topics').filter(x => !x.parent_id).map(x => ({ x, c: coverage(x.id) })).filter(r => r.c.items).sort((a, b) => b.c.items - a.c.items)
-  const recent = store.all('activity').filter(a => a.type !== 'item_added').sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1)).slice(0, 12)
+  const recent = store.all('activity').filter(a => a.type !== 'item_added' && a.type !== 'item_viewed').sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1)).slice(0, 12)
   const weeklies = store.where('creations', c => c.kind === 'weekly').sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
   return html`<div class="stack" style="gap:16px">
     <${TopBar} title="実績" sub="学んだこと・まだのことを見える化" />
@@ -54,7 +54,7 @@ export function Stats({ query }) {
 
     <section class="card">
       <div class="card-head"><h2>学習の足あと（26週）</h2><span class="tiny muted">色が濃いほど XP が多い日</span></div>
-      <div class="heat">${hm.map(d => html`<i class=${'l' + d.level + (d.day === localDay() ? ' today' : '')} title=${`${d.day} ${d.xp}XP`}></i>`)}</div>
+      <div class="heat">${hm.map(d => html`<i class=${'l' + d.level + (d.day === localDay() ? ' today' : '')} title=${`${d.day} ${d.xp}XP（押すとこの日の履歴）`} onClick=${() => go('/history?day=' + d.day)}></i>`)}</div>
     </section>
 
     <div class="grid g2">
@@ -97,7 +97,7 @@ export function Stats({ query }) {
     </section>
 
     <div class="grid g2">
-      <section class="card"><h2 class="mb">最近の学習ログ</h2><div class="list">${recent.map(a => html`<div class="li" style="grid-template-columns:minmax(0,1fr) auto;display:grid"><span class="small">${ACT_LABEL[a.type] || a.type}${a.type === 'badge' ? `「${BADGES.find(b => b.id === a.meta?.id)?.name || ''}」` : ''}</span><span class="small num muted">+${a.xp}　${relTime(a.occurred_at)}</span></div>`)}</div></section>
+      <section class="card"><div class="card-head"><h2>最近の学習ログ</h2><a class="small" href="#/history">すべての履歴 ›</a></div><div class="list">${recent.map(a => html`<div class="li" style="grid-template-columns:minmax(0,1fr) auto;display:grid"><span class="small">${ACT_LABEL[a.type] || a.type}${a.type === 'badge' ? `「${BADGES.find(b => b.id === a.meta?.id)?.name || ''}」` : ''}</span><span class="small num muted">+${a.xp}　${relTime(a.occurred_at)}</span></div>`)}</div></section>
       <section class="card"><h2 class="mb">作ったもの</h2><${CreationsList} /></section>
     </div>
   </div>`

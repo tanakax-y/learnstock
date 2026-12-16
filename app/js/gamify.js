@@ -11,7 +11,7 @@ export const XP = {
 export const ACT_LABEL = {
   item_added: '資料を追加', item_skimmed: '要約を読んだ', item_read: '読了', item_studied: '学習済',
   card_review: '復習', term_added: '用語を追加', term_mastered: '用語を習熟', feed_skim: 'フォローを確認',
-  creation: '生成', weekly: '週次ふりかえり', badge: 'バッジ獲得', ponder_saved: '問い・要点を保存', ponder_chat: '壁打ち',
+  item_viewed: '資料を開いた', creation: '生成', weekly: '週次ふりかえり', badge: 'バッジ獲得', ponder_saved: '問い・要点を保存', ponder_chat: '壁打ち',
 }
 
 export function log(type, { ref_id = null, ref_table = null, meta = null, xp } = {}) {
@@ -73,7 +73,7 @@ export function goals() {
   ]
 }
 
-const meaningful = a => a.type !== 'item_added' && a.type !== 'badge'
+const meaningful = a => a.type !== 'item_added' && a.type !== 'badge' && a.type !== 'item_viewed'
 export function activeDays() { return new Set(store.where('activity', meaningful).map(a => a.day)) }
 export function streak() {
   const days = activeDays()

@@ -21,12 +21,13 @@ import { Stats } from './views/stats.js'
 import { CreationView } from './views/create.js'
 import { Ask } from './views/ask.js'
 import { Ponder } from './views/ponder.js'
+import { History } from './views/history.js'
 import { Settings } from './views/settings.js'
 
 const ROUTES = {
   today: Today, inbox: Inbox, library: Library, item: ItemView, quick: Quick, review: Review,
   terms: Terms, term: TermView, topics: Topics, topic: TopicView, map: MapView, feeds: Feeds,
-  add: Add, share: Share, stats: Stats, create: CreationView, ask: Ask, settings: Settings, ponder: Ponder,
+  add: Add, share: Share, stats: Stats, create: CreationView, ask: Ask, settings: Settings, ponder: Ponder, history: History,
 }
 // 詳細画面は一覧のナビを光らせる
 const NAV_OF = { item: 'library', term: 'terms', topic: 'topics', create: 'stats', share: 'add' }
@@ -42,10 +43,10 @@ function parseHash() {
 const NAV = [
   ['today', '今日', 'today'], ['quick', 'サクッと', 'quick'], ['review', '復習', 'review'], ['inbox', '受信箱', 'inbox'],
   ['library', 'ライブラリ', 'library'], ['terms', 'ワード', 'terms'], ['topics', 'トピック', 'topics'], ['map', 'つながりマップ', 'map'],
-  ['feeds', 'フォロー', 'feeds'], ['ask', 'ストックに質問', 'ask'], ['ponder', '問い・要点', 'star'], ['stats', '実績', 'stats'],
+  ['feeds', 'フォロー', 'feeds'], ['ask', 'ストックに質問', 'ask'], ['ponder', '問い・要点', 'star'], ['history', '学習履歴', 'clock'], ['stats', '実績', 'stats'],
 ]
 const TABS = [['today', '今日', 'today'], ['quick', 'サクッと', 'quick'], ['review', '復習', 'review'], ['terms', 'ワード', 'terms']]
-const SHEET = [['inbox', '受信箱', 'inbox'], ['library', 'ライブラリ', 'library'], ['topics', 'トピック', 'topics'], ['map', 'マップ', 'map'], ['feeds', 'フォロー', 'feeds'], ['ask', '質問', 'ask'], ['ponder', '問い・要点', 'star'], ['stats', '実績', 'stats'], ['add', '追加', 'add'], ['settings', '設定', 'settings']]
+const SHEET = [['inbox', '受信箱', 'inbox'], ['library', 'ライブラリ', 'library'], ['topics', 'トピック', 'topics'], ['map', 'マップ', 'map'], ['feeds', 'フォロー', 'feeds'], ['ask', '質問', 'ask'], ['ponder', '問い・要点', 'star'], ['history', '履歴', 'clock'], ['stats', '実績', 'stats'], ['add', '追加', 'add'], ['settings', '設定', 'settings']]
 
 function counts() {
   const now = Date.now()
