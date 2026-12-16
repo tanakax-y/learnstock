@@ -2,6 +2,7 @@
 import * as store from './store.js'
 import { localDay, nowISO, addDays, parseDay, settings, sum } from './model.js'
 import { stage } from './srs.js'
+import { INTERNAL_CREATION_KINDS } from './profile.js'
 
 export const XP = {
   item_added: 1, item_skimmed: 3, item_read: 10, item_studied: 5,
@@ -142,7 +143,7 @@ export function totals() {
     english: terms.filter(t => t.kind === 'english').length,
     cards: cards.length, reviews: reviews.length,
     accuracy: reviews.length ? reviews.filter(a => a.meta?.correct).length / reviews.length : 0,
-    creations: store.where('creations', c => c.kind !== 'ponder').length,
+    creations: store.where('creations', c => !INTERNAL_CREATION_KINDS.has(c.kind)).length,
     topics: store.count('topics'),
   }
 }

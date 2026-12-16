@@ -7,8 +7,9 @@ import { METRICS, listDailyItems, pushLifelog } from '../lifelog.js'
 import { voicesFor, speak, canSpeak } from '../speech.js'
 import { loadSample, removeSample, hasSample } from '../sample.js'
 import { processQueue } from '../pipeline.js'
+import { PROFILE_FIELDS, getProfile, saveProfile } from '../profile.js'
 
-const SECTIONS = [['ai', 'AI'], ['sync', '同期'], ['share', '共有・取り込み'], ['lifelog', 'LifeLog'], ['learn', '学習'], ['voice', '声'], ['data', 'データ']]
+const SECTIONS = [['ai', 'AI'], ['me', 'あなたについて'], ['sync', '同期'], ['share', '共有・取り込み'], ['lifelog', 'LifeLog'], ['learn', '学習'], ['voice', '声'], ['data', 'データ']]
 
 function useSettings() {
   const [s, setS] = useState(settings())
@@ -275,6 +276,7 @@ export function Settings({ query }) {
     <${TopBar} title="設定" />
     <div class="filters">${SECTIONS.map(([id, l]) => html`<a class="chip" href=${'#/settings?sec=' + id}>${l}</a>`)}</div>
     <${AISection} s=${s} update=${update} />
+    <${ProfileSection} />
     <${SyncSection} s=${s} update=${update} sess=${sess} refreshSess=${refreshSess} />
     <${ShareSection} s=${s} sess=${sess} />
     <${LifelogSection} s=${s} update=${update} sess=${sess} />
@@ -283,4 +285,18 @@ export function Settings({ query }) {
     <${DataSection} />
     <p class="hint" style="text-align:center">LearnStock まなびストック v0.1 ・ データはあなたの端末とあなたの Supabase にだけ保存されます</p>
   </div>`
+}
+
+// ---------------- あなたについて ----------------
+function ProfileSection() {
+  const [p, setP] = useState(getProfile())
+  const [dirty, setDirty] = useState(false)
+  const set = (k, v) => { setP(x => ({ ...x, [k]: v })); setDirty(true) }
+  const save = () => { if (!dirty) return; saveProfile(p); setDirty(false); toast('「あなたについて」を保存しました') }
+  return html`<section class="card stack" id="me">
+    <h2>あなたについて</h2>
+    <p class="small muted">ここに書いたことを踏まえて、AI が「考えを深める問い」とその仮説、壁打ちをあなた向けにします。書ける範囲だけで大丈夫です。PC とスマホで同期されます（Supabase 連携時）。</p>
+    ${PROFILE_FIELDS.map(([k, label, ph]) => html`<${Field} label=${label}><textarea class="textarea" style="min-height:64px" placeholder=${ph} value=${p[k] || ''} onInput=${e => set(k, e.target.value)} onBlur=${save}></textarea><//>`)}
+    <div class="row"><button class="btn primary" disabled=${!dirty} onClick=${save}>保存</button><span class="hint">保存したあとに整理する資料から反映されます。整理済みの資料は、要約タブの「自分向けに問いを作り直す」で作り直せます。</span></div>
+  </section>`
 }

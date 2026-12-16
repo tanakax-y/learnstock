@@ -1,9 +1,9 @@
 // LearnStock service worker: アプリ本体と CDN のライブラリをキャッシュしてオフラインでも開けるようにする
-const VERSION = 'ls-v19'
+const VERSION = 'ls-v20'
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/main.js', './js/ui.js', './js/store.js', './js/model.js', './js/srs.js', './js/gamify.js',
-  './js/ai.js', './js/prompts.js', './js/pipeline.js', './js/ingest.js', './js/related.js',
+  './js/ai.js', './js/prompts.js', './js/pipeline.js', './js/profile.js', './js/ingest.js', './js/related.js',
   './js/sync.js', './js/lifelog.js', './js/sample.js', './js/speech.js', './js/actions.js',
   './js/views/today.js', './js/views/library.js', './js/views/item.js', './js/views/quick.js',
   './js/views/review.js', './js/views/terms.js', './js/views/topics.js', './js/views/map.js',

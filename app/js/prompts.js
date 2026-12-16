@@ -41,8 +41,17 @@ function sizeGuide(len, kind) {
   }
 }
 
+/** 利用者について（設定の「あなたについて」）。空なら何も足さない */
+const profileBlock = profile => profile ? `\n## 利用者について（考えを深める問いと仮説は、この人の仕事・関心に結びつける）\n${profile}\n` : ''
+
+/** 考えを深める問いの作り方（整理と「問いを作り直す」で共通） */
+const QUESTION_RULE = profile => `- questions は、答えが一つに決まらず、読んだ内容を${profile ? '利用者の仕事・立場・関心・注目テーマ' : '読み手の仕事や判断'}に結びつけて考えさせる深い問いにする。
+  「〜についてどう思うか」のような漠然とした問いや、本文を読めば答えが書いてある確認問題は避ける。
+  ${profile ? '利用者の状況を具体的に織り込み（例: 「あなたの部署で〜するなら、最初に何を〜？」）、' : ''}前提を疑う問い・トレードオフを問う問い・次の一手を問う問いを混ぜる。
+- question_hypotheses は、その問いに${profile ? '利用者の立場で' : ''}答えるならどう考えるかの仮説。資料の根拠と前提を示す。`
+
 /** 資料の分析（要約・用語・クイズ・関係・年表） */
-export function analyze({ meta, text, truncated, topics, knownTerms, candidates, today }) {
+export function analyze({ meta, text, truncated, topics, knownTerms, candidates, today, profile = '' }) {
   const g = sizeGuide(meta.video ? 30000 : text.length, meta.kind)
   const prompt = `今日は ${today} です。次の資料を学習用に整理してください。
 
@@ -57,6 +66,7 @@ ${knownTerms.length ? knownTerms.join('、') : '（まだありません）'}
 
 ## 関連しているかもしれない過去の資料（番号で参照）
 ${candidates.length ? candidates.map(c => `[${c.i}] ${c.date}｜${c.title}｜${c.tldr || ''}`).join('\n') : '（ありません）'}
+${profileBlock(profile)}
 
 ## 出力する JSON の形
 {
@@ -70,7 +80,7 @@ ${candidates.length ? candidates.map(c => `[${c.i}] ${c.date}｜${c.title}｜${c
     "points": ["${g.points}"],
     "detail_md": "${g.detail}",
     "why_it_matters": "なぜ重要か・仕事やキャリアへの示唆（150字程度）",
-    "questions": ["考えを深める問いを2〜3個"],
+    "questions": ["考えを深める問いを2〜3個（作り方は下の注意を参照）"],
     "question_hypotheses": ["questions と同じ順で、各問いへの AI の仮説の回答。Markdown 200〜400字。断定せず、根拠（資料のどこから言えるか）と前提を示し、最後に「反対の見方」を1文添える"]
   },
   "importance": "1〜5 の整数（業界の大きな変化・長く効く知識ほど高い）",
@@ -104,6 +114,7 @@ ${candidates.length ? candidates.map(c => `[${c.i}] ${c.date}｜${c.title}｜${c
 - cards は${g.cards}。覚えるべき事実、概念の理解、応用（自分の仕事ならどうするか）を混ぜる。4択の誤答はもっともらしく。
 - relations は本当に関係があるものだけ（無ければ空配列）。続報=同じ出来事の後の動き、背景=この資料を理解する前提、反論・対立=異なる主張。
 - timeline は本文に日付が明記された出来事だけ。最大6件。
+${QUESTION_RULE(profile)}
 
 ## 本文
 ${text}`
@@ -279,24 +290,25 @@ JSON の形: { "answer_md": "回答（Markdown）", "used": ["使った資料の
 const PONDER_BASE = `${BASE}
 - あなたは利用者の「考える相棒」です。答えを押し付けず、利用者が自分の頭で考えを深められるように手伝います。`
 
-const ponderHead = ({ type, text, material, myView }) => `## ${type === 'point' ? '要点' : '問い'}
+const ponderHead = ({ type, text, material, myView, profile = '' }) => `## ${type === 'point' ? '要点' : '問い'}
 ${text}
 
 ## もとの資料
 ${material || '（資料なし。一般知識で考えてください）'}
 
 ## 利用者の今の考え
-${myView?.trim() || '（まだ書いていません）'}`
+${myView?.trim() || '（まだ書いていません）'}
+${profile ? `\n## 利用者について（この人の仕事・関心に引きつけて返す）\n${profile}` : ''}`
 
 /** 問いには仮説の回答、要点には掘り下げ */
-export function ponderHypothesis({ type, text, material, myView }) {
+export function ponderHypothesis({ type, text, material, myView, profile = '' }) {
   const what = type === 'point'
     ? `次の要点を掘り下げてください。なぜそう言えるのか（背景・仕組み）、本当にそうか（反対の見方・限界）、利用者の仕事にどう効くかを考えます。`
     : `次の問いに対する「仮説としての回答」を作ってください。断定ではなく、根拠と前提を明らかにした仮説として書きます。`
   const prompt = `${what}
 資料にないことは「（補足）」と書いて一般知識で補ってください。利用者の考えが書かれていれば、それを踏まえ、良い点と見落としを具体的に指摘してください。
 
-${ponderHead({ type, text, material, myView })}
+${ponderHead({ type, text, material, myView, profile })}
 
 JSON の形:
 {
@@ -309,10 +321,10 @@ JSON の形:
 }
 
 /** 壁打ちの1往復（プレーンな Markdown で返す） */
-export function ponderReply({ type, text, material, myView, hypothesis, history, message }) {
+export function ponderReply({ type, text, material, myView, hypothesis, history, message, profile = '' }) {
   const prompt = `利用者と、次の${type === 'point' ? '要点' : '問い'}について壁打ちをしています。
 
-${ponderHead({ type, text, material, myView })}
+${ponderHead({ type, text, material, myView, profile })}
 ${hypothesis ? `\n## これまでに AI が出した仮説\n${hypothesis}\n` : ''}
 ## これまでのやりとり
 ${history.length ? history.map(m => `${m.role === 'user' ? '利用者' : 'AI'}: ${m.text}`).join('\n\n') : '（まだありません）'}
@@ -330,10 +342,10 @@ ${message}
 }
 
 /** 壁打ちをまとめる */
-export function ponderConclude({ type, text, material, myView, hypothesis, history }) {
+export function ponderConclude({ type, text, material, myView, hypothesis, history, profile = '' }) {
   const prompt = `次の${type === 'point' ? '要点' : '問い'}についての壁打ちを、利用者が後で読み返せるようにまとめてください。
 
-${ponderHead({ type, text, material, myView })}
+${ponderHead({ type, text, material, myView, profile })}
 ${hypothesis ? `\n## AI の仮説\n${hypothesis}\n` : ''}
 ## やりとり
 ${history.map(m => `${m.role === 'user' ? '利用者' : 'AI'}: ${m.text}`).join('\n\n')}
@@ -346,7 +358,7 @@ JSON の形:
 }
 
 /** 考えを深める問いへの「別の」仮説（これまでの仮説と違う見方で） */
-export function altQuestionHypothesis({ question, material, previous }) {
+export function altQuestionHypothesis({ question, material, previous, profile = '' }) {
   const prompt = `次の問いに対する「仮説としての回答」を、これまでの仮説とははっきり違う見方で1つ作ってください。
 立場・前提・時間軸・誰の視点か（経営者/現場/顧客/競合など）のどれかを変えて考えます。資料にないことは「（補足）」と書きます。
 
@@ -358,8 +370,27 @@ ${previous.map((p, i) => `### 仮説${i + 1}\n${p}`).join('\n\n') || '（まだ�
 
 ## もとの資料
 ${material || '（資料なし。一般知識で考えてください）'}
-
+${profileBlock(profile)}
 JSON の形:
 { "answer_md": "1行目に **見方: （どんな切り口か10〜20字）** と書き、続けて仮説の回答。Markdown 200〜400字。根拠と前提を示し、最後に「反対の見方」を1文添える" }`
   return { system: BASE, prompt, maxTokens: 3000 }
+}
+
+/** 整理済みの資料の「考えを深める問い」と仮説だけを作り直す（あなたについて を反映） */
+export function deepQuestions({ title, material, profile, previous }) {
+  const prompt = `次の資料について、「考えを深める問い」を2〜3個と、それぞれへの仮説の回答を作ってください。資料にないことは「（補足）」と書きます。
+
+## 資料: ${title}
+${material}
+${profileBlock(profile)}
+${previous?.length ? `## これまでの問い（同じ問いは避け、より深く・より自分ごとに）\n${previous.map(q => '- ' + q).join('\n')}\n` : ''}
+## 作り方
+${QUESTION_RULE(profile)}
+
+JSON の形:
+{
+  "questions": ["問い"],
+  "question_hypotheses": ["questions と同じ順で、各問いへの仮説の回答。Markdown 200〜400字。断定せず、根拠と前提を示し、最後に「反対の見方」を1文添える"]
+}`
+  return { system: BASE, prompt, maxTokens: 6000 }
 }

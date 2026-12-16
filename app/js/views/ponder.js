@@ -1,7 +1,8 @@
 // 問い・要点を深める: 保存した「考えを深める問い」や「要点」ごとに、自分の考え・AI の仮説・壁打ち・結論を残す
 import { html, useState, useEffect, useRef, useStore, useRun, Icon, TopBar, Markdown, Spinner, Empty, toast, go } from '../ui.js'
 import * as store from '../store.js'
-import { savePonder, patchPonder, ponderHypothesis, ponderSend, ponderConclude, addQuestionHypothesis } from '../pipeline.js'
+import { savePonder, patchPonder, ponderHypothesis, ponderSend, ponderConclude, addQuestionHypothesis, regenerateQuestions } from '../pipeline.js'
+import { profileText } from '../profile.js'
 import { aiReady, relTime } from '../model.js'
 
 export const PONDER_TYPES = { question: '問い', point: '要点' }
@@ -186,3 +187,24 @@ export function SummaryQuestion({ item, i }) {
 
 /** #/ponder は一覧、#/ponder/:id は1件 */
 export function Ponder(props) { return props.params.id ? html`<${PonderView} ...${props} />` : html`<${PonderList} ...${props} />` }
+
+/** 要約タブの「考えを深める問い」の枠（問いの一覧と「自分向けに問いを作り直す」） */
+export function QuestionsSection({ item }) {
+  const [busy, run] = useRun()
+  const qs = item.summary?.questions || []
+  const hasProfile = !!profileText()
+  const redo = () => {
+    if (qs.length && !confirm(`今の「あなたについて」を踏まえて、問いと仮説を作り直しますか？\n今の問い・足した仮説は置き換わります（☆ で保存した問いは「問い・要点」に残ります）。`)) return
+    run('redo', () => regenerateQuestions(item.id), '問いを作り直しました')
+  }
+  return html`<section class="card flat">
+    <h3>考えを深める問い</h3>
+    ${qs.length > 0 ? html`<div class="ponder-qs mt">${qs.map((x, i) => html`<${SummaryQuestion} key=${x} item=${item} i=${i} />`)}</div>`
+      : html`<p class="small muted mt">${busy ? '問いを作っています…' : 'この資料には、まだ問いがありません。'}</p>`}
+    <div class="row mt">
+      <button class="btn sm" disabled=${!aiReady() || busy} onClick=${redo}>${busy === 'redo' ? html`<${Spinner} />` : html`<${Icon} name="sparkles" />`}${qs.length ? '自分向けに問いを作り直す' : '問いを作る'}</button>
+      ${!hasProfile && html`<span class="hint"><a href="#/settings?sec=me">設定の「あなたについて」</a>に仕事や関心を書くと、あなた向けの問いになります。</span>`}
+    </div>
+    ${qs.length > 0 && html`<p class="hint mt">「AIの仮説」を開くと整理のときに作った仮説が読めます。「別の回答を作る」で違う見方の仮説を足せます。☆ で保存、「壁打ち」で AI と考えを深められます（<a href="#/ponder">問い・要点</a>に集まります）。</p>`}
+  </section>`
+}

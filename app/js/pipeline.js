@@ -7,6 +7,7 @@ import { candidatesFor, topicTimeline, searchItems } from './related.js'
 import { upsertTerm, linkTermRelations, ensureTopicPath, topicPath, topicDescendants } from './actions.js'
 import { log, dayStats } from './gamify.js'
 import { newSrs } from './srs.js'
+import { profileText } from './profile.js'
 import { settings, aiReady, localDay, dayOf, itemDate, isYouTube, sourceFromUrl, nowISO, clamp, uniq, addDays, norm } from './model.js'
 
 const BODY_LIMIT = 150000
@@ -134,7 +135,7 @@ export async function processItem(id, { onStep } = {}) {
     const p = P.analyze({
       meta: { title: item.title, url: item.url, source: item.source, kind: item.kind, captured_at: dayOf(item.captured_at), published_at: item.published_at, user_note: item.note || undefined, video: video ? '動画を直接見て整理してください' : undefined },
       text: truncated ? text.slice(0, limit) : (text || '（本文なし。動画の内容から整理してください）'),
-      truncated, topics: topicPaths(), knownTerms: topTerms(150), candidates: cands, today: localDay(),
+      truncated, topics: topicPaths(), knownTerms: topTerms(150), candidates: cands, today: localDay(), profile: profileText(),
     })
     const out = await generateJSON({ ...p, video })
     onStep?.('ストックに統合中')
@@ -381,7 +382,7 @@ export async function addQuestionHypothesis(itemId, i) {
   if (!question) throw new Error('問いが見つかりません')
   const previous = (it.summary.q_hyps?.[i] || []).slice(-4)
   const material = (await materialFor({ type: 'item', id: itemId })).material.slice(0, 12000)
-  const out = await generateJSON(P.altQuestionHypothesis({ question, material, previous }))
+  const out = await generateJSON(P.altQuestionHypothesis({ question, material, previous, profile: profileText() }))
   const md = String(out?.answer_md || '').trim()
   if (!md) throw new AIError('AIの返答が空でした')
   const now = store.get('items', itemId)
@@ -389,6 +390,19 @@ export async function addQuestionHypothesis(itemId, i) {
   q_hyps[i].push(md)
   store.patch('items', itemId, { summary: { ...now.summary, q_hyps } })
   return q_hyps[i].length - 1
+}
+
+/** 整理済みの資料の「考えを深める問い」と仮説だけを、今の「あなたについて」で作り直す（要約は変えない） */
+export async function regenerateQuestions(itemId) {
+  const it = store.get('items', itemId)
+  if (!it?.summary) throw new Error('まだ整理されていない資料です')
+  const material = (await materialFor({ type: 'item', id: itemId })).material.slice(0, 15000)
+  const out = await generateJSON(P.deepQuestions({ title: it.title, material, profile: profileText(), previous: it.summary.questions || [] }))
+  const questions = (out?.questions || []).map(q => String(q || '').trim()).filter(Boolean).slice(0, 4)
+  if (!questions.length) throw new AIError('AIの返答が空でした')
+  const q_hyps = questions.map((_, i) => { const h = String((out.question_hypotheses || [])[i] || '').trim(); return h ? [h] : [] })
+  const now = store.get('items', itemId)
+  store.patch('items', itemId, { summary: { ...now.summary, questions, q_hyps } })
 }
 
 // ---------- 問い・要点を深める（creations の kind 'ponder' に保存。data.type は 'question' か 'point'） ----------
@@ -418,7 +432,7 @@ async function ponderContext(c) {
   let material = ''
   if (c.ref_type === 'item' && store.get('items', c.ref_id)) material = (await materialFor({ type: 'item', id: c.ref_id })).material.slice(0, 12000)
   const h = c.data.hypothesis
-  return { type: c.data.type, text: c.data.text, material, myView: c.data.my_view, hypothesis: h ? [h.answer_md, ...(h.counterpoints || []).map(x => '- 反対の見方: ' + x)].join('\n') : '' }
+  return { type: c.data.type, text: c.data.text, material, myView: c.data.my_view, profile: profileText(), hypothesis: h ? [h.answer_md, ...(h.counterpoints || []).map(x => '- 反対の見方: ' + x)].join('\n') : '' }
 }
 
 /** 問いには仮説の回答、要点には掘り下げを作る */

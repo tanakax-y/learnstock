@@ -5,7 +5,7 @@ import { setItemState, toggleLater, archiveItem, deleteItem, topicPath } from '.
 import { relatedItems, topicTimeline } from '../related.js'
 import { QuizRunner } from './review.js'
 import { CreatePanel } from './create.js'
-import { PonderActions, SummaryQuestion } from './ponder.js'
+import { PonderActions, QuestionsSection } from './ponder.js'
 import { log } from '../gamify.js'
 import { stage, STAGE_LABEL } from '../srs.js'
 import { ITEM_KINDS, ITEM_REL, TERM_KINDS, VIA, aiReady, isYouTube, fmtDate, itemDate, relTime } from '../model.js'
@@ -86,7 +86,7 @@ function SummaryTab({ item, s }) {
     ${s.points?.length > 0 && html`<section class="card"><h2 class="mb">要点</h2><ol class="points ponderable">${s.points.map(p => html`<li><span>${p}</span><${PonderActions} itemId=${item.id} type="point" text=${p} /></li>`)}</ol><p class="hint mt">☆ で要点を保存すると「問い・要点」で考えを深められます。</p></section>`}
     ${s.why_it_matters && html`<div class="why"><b class="small">なぜ重要か</b><p class="mt" style="margin-top:4px">${s.why_it_matters}</p></div>`}
     ${s.detail_md && html`<details class="more" open=${innerWidth > 900}><summary>詳しい要約</summary><${Markdown} text=${s.detail_md} /></details>`}
-    ${s.questions?.length > 0 && html`<section class="card flat"><h3>考えを深める問い</h3><div class="ponder-qs mt">${s.questions.map((x, i) => html`<${SummaryQuestion} key=${x} item=${item} i=${i} />`)}</div><p class="hint mt">「AIの仮説」を開くと整理のときに作った仮説が読めます。「別の回答を作る」で違う見方の仮説を足せます。☆ で保存、「壁打ち」で AI と考えを深められます（<a href="#/ponder">問い・要点</a>に集まります）。</p></section>`}
+    <${QuestionsSection} item=${item} />
     <div class="chips">
       ${topics.map(t => html`<a class="chip on" href=${'#/topic/' + t.id}>${topicPath(t.id).map(x => x.name).join(' › ')}</a>`)}
       ${(item.tags || []).map(t => html`<a class="chip" href=${'#/library?q=' + encodeURIComponent(t)}>#${t}</a>`)}
