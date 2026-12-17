@@ -228,6 +228,7 @@ export function applyAnalysis(item, out, cands = [], { truncated = false, transc
     importance: clamp(Math.round(Number(out.importance) || 3), 1, 5),
     est_minutes: Math.max(1, Math.round(Number(out.est_minutes) || 5)),
     tags: uniq((out.tags || []).map(String)).slice(0, 10),
+    use_cases: uniq((out.use_cases || []).map(x => String(x).trim())).slice(0, 4),
     topic_ids: topicIds, term_ids: uniq(termIds),
     status: 'ready', error: '', processed_at: nowISO(),
     ai_meta: { provider: st.provider === 'server' ? 'server:' + st.serverProvider : st.provider, model: st.provider === 'server' ? '' : st.models[st.provider], truncated,

@@ -22,6 +22,8 @@ import { CreationView } from './views/create.js'
 import { Ask } from './views/ask.js'
 import { Ponder } from './views/ponder.js'
 import { History } from './views/history.js'
+import { ChronoList, ChronoView } from './views/chrono.js'
+import { startChronoBackground } from './chrono.js'
 import { Settings } from './views/settings.js'
 import { Phrases } from './views/phrases.js'
 
@@ -29,6 +31,7 @@ const ROUTES = {
   today: Today, inbox: Inbox, library: Library, item: ItemView, quick: Quick, review: Review,
   terms: Terms, term: TermView, topics: Topics, topic: TopicView, map: MapView, feeds: Feeds,
   add: Add, share: Share, stats: Stats, create: CreationView, ask: Ask, settings: Settings, ponder: Ponder, history: History, phrases: Phrases,
+  chrono: p => p.params.id ? html`<${ChronoView} ...${p} />` : html`<${ChronoList} ...${p} />`,
 }
 // 詳細画面は一覧のナビを光らせる
 const NAV_OF = { item: 'library', term: 'terms', topic: 'topics', create: 'stats', share: 'add' }
@@ -43,11 +46,11 @@ function parseHash() {
 
 const NAV = [
   ['today', '今日', 'today'], ['quick', 'サクッと', 'quick'], ['review', '復習', 'review'], ['phrases', '英会話フレーズ', 'speaker'], ['inbox', '受信箱', 'inbox'],
-  ['library', 'ライブラリ', 'library'], ['terms', 'ワード', 'terms'], ['topics', 'トピック', 'topics'], ['map', 'つながりマップ', 'map'],
+  ['library', 'ライブラリ', 'library'], ['terms', 'ワード', 'terms'], ['topics', 'トピック', 'topics'], ['chrono', '時系列マップ', 'timeline'], ['map', 'つながりマップ', 'map'],
   ['feeds', 'フォロー', 'feeds'], ['ask', 'ストックに質問', 'ask'], ['ponder', '問い・要点', 'star'], ['history', '学習履歴', 'clock'], ['stats', '実績', 'stats'],
 ]
 const TABS = [['today', '今日', 'today'], ['quick', 'サクッと', 'quick'], ['review', '復習', 'review'], ['terms', 'ワード', 'terms']]
-const SHEET = [['phrases', '英会話', 'speaker'], ['inbox', '受信箱', 'inbox'], ['library', 'ライブラリ', 'library'], ['topics', 'トピック', 'topics'], ['map', 'マップ', 'map'], ['feeds', 'フォロー', 'feeds'], ['ask', '質問', 'ask'], ['ponder', '問い・要点', 'star'], ['history', '履歴', 'clock'], ['stats', '実績', 'stats'], ['add', '追加', 'add'], ['settings', '設定', 'settings']]
+const SHEET = [['phrases', '英会話', 'speaker'], ['inbox', '受信箱', 'inbox'], ['library', 'ライブラリ', 'library'], ['topics', 'トピック', 'topics'], ['chrono', '時系列', 'timeline'], ['map', 'マップ', 'map'], ['feeds', 'フォロー', 'feeds'], ['ask', '質問', 'ask'], ['ponder', '問い・要点', 'star'], ['history', '履歴', 'clock'], ['stats', '実績', 'stats'], ['add', '追加', 'add'], ['settings', '設定', 'settings']]
 
 function counts() {
   const now = Date.now()
@@ -164,6 +167,8 @@ function startBackground() {
     schedulePush()
   })
   addEventListener('online', () => trySync('online'))
+  // 追っているテーマの時系列マップを、新しい資料・フォロー新着・Web の一次情報で更新する
+  startChronoBackground()
 }
 
 function registerSW() {

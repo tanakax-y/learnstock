@@ -86,6 +86,7 @@ ${profileBlock(profile)}
   "importance": "1〜5 の整数（業界の大きな変化・長く効く知識ほど高い）",
   "est_minutes": "原文を読む（動画・音声なら再生する）のにかかる分数（整数）",
   "tags": ["短いタグを3〜8個"],
+  "use_cases": ["この資料に出てくる活用事例・ユースケース（誰が何に使うか）を0〜3個。『コード生成』『顧客サポート』のような15字以内の名詞句"],
   "topics": [["大分類", "中分類", "小分類"]],
   "terms": [{
     "name": "見出し語", "aliases": ["別表記・略語"], "reading": "読み（日本語の語のみ）",
@@ -447,4 +448,50 @@ ${scene ? `場面: ${scene}` : '場面: 内容から次のキーのどれかを�
 JSON の形:
 ${PHRASE_SHAPE}`
   return { system: PHRASE_SYSTEM, prompt, maxTokens: 3000 }
+}
+
+// ---------- 時系列マップ ----------
+export const CHRONO_KIND_KEYS = 'release | model | product | partnership | funding | policy | research | usecase | people | incident | other'
+
+/** テーマの時系列マップ（出来事の年表）を作る・更新する */
+export function chronoMap({ theme, keywords, today, items, feedEntries, existing, web, profile = '' }) {
+  const prompt = `今日は ${today} です。テーマ「${theme}」${keywords.length ? `（関連語: ${keywords.join('、')}）` : ''}について、経緯と推移を時系列で振り返れる「年表」を${existing.length ? '更新' : '作成'}してください。
+${profile ? `\n## 読み手（summary_md と now は、この人の仕事・関心に引きつけて書く）\n${profile}\n` : ''}
+## 集めた資料（[番号] 日付｜出典｜題名｜ひとこと｜要点｜URL）
+${items.length ? items.join('\n') : '（なし）'}
+${feedEntries.length ? `\n## フォロー中サイトの新着（日付｜サイト｜題名｜ひとこと｜URL）\n${feedEntries.join('\n')}\n` : ''}
+${existing.length ? `\n## いまの年表（[E番号] 日付｜種類｜出来事）\n${existing.join('\n')}\n` : ''}
+## 作り方
+- 出来事は「実際に起きたこと」: 発表・リリース・提供開始・モデル公開・提携・資金調達・規制・論文・大きな導入事例など。記事が書かれたこと自体は出来事にしない。
+- 日付は出来事が起きた日。分かる範囲で YYYY-MM-DD、日が不明なら YYYY-MM、月も不明なら YYYY。推測で日を作らない。
+- テーマに直接関係するものだけ。importance は、テーマの流れを変えた度合い（5=転換点、1=小さな更新）。
+${web
+  ? `- Web 検索で、公式ブログ・プレスリリース・公式ドキュメント・論文・政府資料などの一次情報を確かめ、日付と名称を正確にする。資料に無くても重要な出来事は補う（特に ${today} までの直近の動きを確認する）。
+- sources には根拠の URL を必ず入れる。一次情報（公式発表・論文など）が根拠なら primary を true にする。`
+  : `- 根拠は上の資料とフォロー新着だけ。資料に無い出来事は足さない（一般知識で補うときは detail に「（補足）」と書き、importance は 3 以下）。
+- sources には根拠にした資料の URL を入れる。公式サイトの発表が根拠なら primary を true にする。`}
+${existing.length ? `- いまの年表と同じ出来事は add に入れない。日付・名称の誤り、重要度の見直し、新しい根拠の追加、テーマに関係ない出来事の削除は revise で行う。変更が無ければ add・revise は空配列。` : '- 出来事は重要なものから最大40件。'}
+- items には根拠にした資料の番号（数字）を入れる。
+
+JSON の形（前置きや説明は書かず、この JSON だけを出力）:
+{
+  "summary_md": "このテーマの経緯のまとめ。Markdown で 400〜800字。時期ごとの変化と、その原因（技術・市場・規制・人）を因果でつなぐ",
+  "now": "いまの状況と次に起きそうなこと（120字程度）",
+  "phases": [{ "period": "時期（例: 2024年前半）", "title": "その時期の見出し（20字以内）", "summary": "何が起きたか（80字以内）" }],
+  "add": [{ "date": "YYYY-MM-DD", "title": "出来事（40字以内。主語と何をしたか）", "detail": "内容と意味（120字以内）", "kind": "${CHRONO_KIND_KEYS}", "importance": 3, "items": [1], "sources": [{ "title": "出典名", "url": "https://..." }], "primary": false }],
+  "revise": [{ "e": 1, "remove": false, "date": "直すときだけ", "title": "直すときだけ", "detail": "直すときだけ", "importance": "直すときだけ", "items": [], "sources": [] }]
+}`
+  return { system: BASE, prompt, maxTokens: 24000 }
+}
+
+/** 資料からユースケース（活用事例）を抜き出す（古い資料用） */
+export function useCases({ items }) {
+  const prompt = `次の資料それぞれについて、出てくる活用事例・ユースケース（誰が何に使うか）を0〜3個、15字以内の名詞句で挙げてください。
+『コード生成』『顧客サポート』『契約書レビュー』のように、ほかの資料とも同じ言い方でまとめやすい一般的な表現にします。事例が無ければ空配列。
+
+${items.map(x => `[${x.i}] ${x.title}｜${x.text}`).join('\n')}
+
+JSON の形:
+{ "items": [{ "i": 1, "use_cases": ["..."] }] }`
+  return { system: BASE, prompt, maxTokens: 6000 }
 }
