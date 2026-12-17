@@ -5,6 +5,7 @@ import { isDue } from '../srs.js'
 import { queue, processQueue } from '../pipeline.js'
 import { settings, aiReady, localDay, daysBetween, fmtDate, TERM_KINDS } from '../model.js'
 import { loadSample } from '../sample.js'
+import { phraseStats, madeToday } from '../phrases.js'
 
 export function pickToday(items, n = 3) {
   const studied = items.filter(i => i.state === 'studied' || i.state === 'read')
@@ -32,7 +33,8 @@ export function Today() {
   const st = streak()
   const gs = goals()
   const t = totals()
-  const cards = store.all('cards')
+  const cards = store.all('cards').filter(c => c.type !== 'phrase') // フレーズは下の「英会話フレーズ」で数える
+  const ph = phraseStats()
   const due = cards.filter(c => isDue(c)).length
   const fresh = Math.min(Math.max(0, s.newPerDay - dayStats().newCards), cards.filter(c => !c.srs?.last && !c.suspended).length)
   const picks = pickToday(items)
@@ -75,6 +77,14 @@ export function Today() {
         ${!aiReady() && html`<a class="btn ghost" href="#/settings">AI を接続</a>`}
       </div>
     </section>`}
+
+    <section class="card">
+      <div class="card-head"><h2>英会話フレーズ</h2><a href="#/phrases">フレーズ帳 ›</a></div>
+      <div class="row spread">
+        <div class="small">${madeToday() ? html`今日の新しいフレーズ <b class="num">${ph.todayAdded}</b> 個` : html`<span class="muted">今日のフレーズはまだです（開くと追加されます）</span>`}<br /><span class="muted">復習 <b class="num" style="color:var(--accent)">${ph.due}</b>・未学習 <b class="num">${ph.fresh}</b>・全 ${ph.total} フレーズ</span></div>
+        <a class="btn primary" href=${ph.due + ph.fresh ? '#/phrases?start=1' : '#/phrases'}><${Icon} name="speaker" />${ph.due + ph.fresh ? `${Math.min(30, ph.due + ph.fresh)}枚を練習` : '今日のフレーズへ'}</a>
+      </div>
+    </section>
 
     <div class="grid g2">
       <section class="card">

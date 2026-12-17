@@ -73,7 +73,7 @@ export const itemDate = it => it.published_at || it.captured_at || it.created_at
 export const TERM_KINDS = { concept: '概念', framework: 'フレームワーク', term: '用語', tech: '技術', org: '企業・組織', person: '人物', english: '英単語' }
 export const TERM_REL = { broader: '上位概念', narrower: '下位概念', related: '関連', contrast: '対比', part: '構成要素', synonym: '類義' }
 export const ITEM_REL = { follow_up: '続報', background: '背景', contrast: '反論・対立', example: '具体例', same_topic: '同じテーマ', deeper: '詳しく' }
-export const CARD_TYPES = { mcq: '4択', qa: '一問一答', cloze: '穴埋め', tf: '正誤', term: '用語', en: '英単語' }
+export const CARD_TYPES = { mcq: '4択', qa: '一問一答', cloze: '穴埋め', tf: '正誤', term: '用語', en: '英単語', phrase: 'フレーズ' }
 
 // ---------- 設定（端末ごと・localStorage） ----------
 const SKEY = 'learnstock.settings'
@@ -91,6 +91,8 @@ export const DEFAULT_SETTINGS = {
   supabase: { url: '', anonKey: '', autoSync: true },
   lifelog: { enabled: false, rules: [] }, // rules: [{item_id, item_name, kind, metric, threshold}]
   voice: { a: '', b: '', rate: 1.05 },
+  // 英会話フレーズ: 1日の新規数・難易度・重点の場面（空ならすべて）・出題の向き・答えを見たら読み上げ・英語の声と速さ
+  phrase: { perDay: 5, level: 'B2', scenes: [], dir: 'ja2en', autoSpeak: true, voice: '', rate: 0.95 },
   theme: 'auto',
 }
 let cached = null

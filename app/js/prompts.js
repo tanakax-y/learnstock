@@ -394,3 +394,57 @@ JSON の形:
 }`
   return { system: BASE, prompt, maxTokens: 6000 }
 }
+
+// ---------- 英会話フレーズ ----------
+const PHRASE_SYSTEM = `あなたは、日本のビジネスパーソンに英語での会議・交渉・関係づくりを教える、経験豊富なビジネス英語コーチです。
+- 英語は、英語ネイティブのビジネスパーソンが実際の職場で自然に使う言い回しにします。教科書的・直訳的な表現は避けます。
+- 日本語は、日本の職場で実際に言いそうな自然な言い方にします。
+- 説明は日本語で、短く具体的に書きます。
+- 指定された JSON の形だけを出力します。前置き・後書き・コードブロックは付けません。`
+
+const PHRASE_SHAPE = `{
+  "ja": "日本語（職場で実際に言う自然な言い方）",
+  "en": "英語のフレーズ（1文。空欄にしたいところは ___ ）",
+  "scene": "場面のキー",
+  "situation": "どんな場面で言うか（25字以内）",
+  "nuance": "ニュアンス・使いどころ・似た表現との違い・丁寧さの度合い（80字以内）",
+  "alts": ["言い換え表現（英語。必要なら（ ）で日本語の補足）", "もう1つ"],
+  "example": [{ "who": "A", "en": "相手の発言", "ja": "和訳" }, { "who": "B", "en": "このフレーズを使った返し", "ja": "和訳" }]
+}`
+
+/** 今日の新しいフレーズ */
+export function phrasePack({ scenes, level, known, profile = '', sceneLabels }) {
+  const levelText = { B1: '基本（CEFR B1）: 短く平易で、すぐ口に出せるもの', B2: '実務（CEFR B2）: 会議や商談でそのまま使える、こなれた言い回し', C1: '上級（CEFR C1）: 議論を主導し、微妙なニュアンスを伝えられる洗練された言い回し' }[level] || level
+  const prompt = `ビジネス英会話で実際によく使うフレーズを ${scenes.length} 個作ってください。暗記カードにして、日本語→英語で練習します。
+
+難易度: ${levelText}
+場面（1個ずつ、この順で）:
+${scenes.map((k, i) => `${i + 1}. ${k}（${sceneLabels[k] || k}）`).join('\n')}
+${profile ? `\n学ぶ人について（この人の仕事で使いそうな場面・話題に寄せてください）:\n${profile}\n` : ''}
+すでに覚えたフレーズ（同じものや、ほぼ同じ意味のものは避ける）:
+${known.length ? known.map(x => `- ${x}`).join('\n') : '（なし）'}
+
+条件:
+- 1フレーズは1文で、そのまま口に出せる長さ（4〜16語程度）。
+- 単語の暗記ではなく、「型」として他の場面にも応用できる言い回しを選ぶ。
+- 丁寧すぎず、くだけすぎない。社外の相手にも使えるものを中心に。
+- example は2〜3行の短いやり取りで、このフレーズを自然に使う。
+
+JSON の形:
+{ "phrases": [${PHRASE_SHAPE}] }`
+  return { system: PHRASE_SYSTEM, prompt, maxTokens: 8000 }
+}
+
+/** 自分で入れたフレーズの片方・解説を補う */
+export function phraseComplete({ ja, en, scene }) {
+  const prompt = `ビジネス英会話の暗記カードを1枚作ります。足りないところを補ってください。
+日本語: ${ja || '（空欄。英語から自然な日本語を作る）'}
+英語: ${en || '（空欄。日本語から、ネイティブが職場で自然に言う英語を作る）'}
+${scene ? `場面: ${scene}` : '場面: 内容から次のキーのどれかを選ぶ intro / smalltalk / meeting / opinion / deep / negotiation / request / online / presentation / closing'}
+
+入力された側はそのまま使い、空欄の側だけを作ってください。
+
+JSON の形:
+${PHRASE_SHAPE}`
+  return { system: PHRASE_SYSTEM, prompt, maxTokens: 3000 }
+}

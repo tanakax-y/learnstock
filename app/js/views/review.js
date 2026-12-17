@@ -6,6 +6,7 @@ import { dayStats } from '../gamify.js'
 import { settings, shuffle, CARD_TYPES } from '../model.js'
 import { topicDescendants, topicPath } from '../actions.js'
 import { speakEnglish, canSpeak } from '../speech.js'
+import { PhraseCard } from './phrase-card.js'
 
 const RATES = [[1, 'もう一度'], [2, '難しい'], [3, '普通'], [4, '簡単']]
 
@@ -30,6 +31,11 @@ function Source({ card }) {
 }
 
 export function QuizCard({ card, onAnswer }) {
+  if (card.type === 'phrase') return html`<${PhraseCard} card=${card} onAnswer=${onAnswer} />`
+  return html`<${ObjectiveCard} card=${card} onAnswer=${onAnswer} />`
+}
+
+function ObjectiveCard({ card, onAnswer }) {
   const [picked, setPicked] = useState(null)
   const [shown, setShown] = useState(false)
   const t0 = useRef(Date.now())
@@ -106,21 +112,22 @@ export function Review({ query }) {
   const [session, setSession] = useState(null)
   const cards = store.all('cards')
   const topics = store.all('topics').filter(t => !t.parent_id)
-  const filterFor = d => d === 'all' ? null : d === 'english' ? c => c.type === 'en' : d === 'terms' ? c => !!c.term_id : (() => { const ids = topicDescendants(d); return c => ids.has(c.topic_id) })()
-  const start = d => setSession(buildSession(cards, { limit: s.reviewBatch, newLimit: s.newPerDay, newDoneToday: dayStats().newCards, filter: filterFor(d) }))
+  // 英会話フレーズは「フレーズ」デッキだけに出す（毎日の追加数で量を調整しているので、新規の上限も別枠）
+  const filterFor = d => d === 'all' ? c => c.type !== 'phrase' : d === 'phrases' ? c => c.type === 'phrase' : d === 'english' ? c => c.type === 'en' : d === 'terms' ? c => !!c.term_id : (() => { const ids = topicDescendants(d); return c => ids.has(c.topic_id) })()
+  const start = d => setSession(buildSession(cards, { limit: d === 'phrases' ? 30 : s.reviewBatch, newLimit: d === 'phrases' ? 999 : s.newPerDay, newDoneToday: d === 'phrases' ? 0 : dayStats().newCards, filter: filterFor(d) }))
   if (session) return html`<div><${TopBar} title="復習" backTo="" /><${QuizRunner} cards=${session} onDone=${() => start(deck)} onExit=${() => setSession(null)} /></div>`
-  const decks = [['all', 'すべて'], ['terms', '用語'], ['english', '英単語'], ...topics.map(t => [t.id, t.name])]
+  const decks = [['all', 'すべて'], ['phrases', '英会話フレーズ'], ['terms', '用語'], ['english', '英単語'], ...topics.map(t => [t.id, t.name])]
   const countFor = d => { const f = filterFor(d); const pool = cards.filter(c => !f || f(c)); return { due: pool.filter(c => isDue(c)).length, fresh: pool.filter(c => !c.srs?.last).length, total: pool.length } }
   const stages = { new: 0, learn: 0, young: 0, master: 0 }
   for (const c of cards) stages[stage(c)]++
   const main = countFor(deck)
-  const newRoom = Math.max(0, s.newPerDay - dayStats().newCards)
+  const newRoom = deck === 'phrases' ? Infinity : Math.max(0, s.newPerDay - dayStats().newCards)
   return html`<div>
     <${TopBar} title="復習" sub="忘れかけたころに出題して、記憶を定着させます" />
     <section class="hero">
       <div class="row spread">
         <div><div class="muted small">今日の復習</div><h2 class="num" style="font-size:40px">${main.due + Math.min(main.fresh, newRoom)}<span style="font-size:16px"> 枚</span></h2></div>
-        <div class="small" style="text-align:right">期限 <b class="num">${main.due}</b>　新規 <b class="num">${Math.min(main.fresh, newRoom)}</b><br /><span class="muted">新規は1日${s.newPerDay}枚まで</span></div>
+        <div class="small" style="text-align:right">期限 <b class="num">${main.due}</b>　新規 <b class="num">${Math.min(main.fresh, newRoom)}</b><br /><span class="muted">${deck === 'phrases' ? html`<a href="#/phrases" style="color:inherit">フレーズ画面へ ›</a>` : `新規は1日${s.newPerDay}枚まで`}</span></div>
       </div>
       <button class="btn primary block mt" disabled=${!main.due && !(main.fresh && newRoom)} onClick=${() => start(deck)}><${Icon} name="play" />始める</button>
     </section>

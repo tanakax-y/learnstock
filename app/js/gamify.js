@@ -58,7 +58,7 @@ export function dayStats(day = localDay()) {
     fullRead: acts.filter(a => a.type === 'item_read').length,
     review: reviews.length,
     correct: reviews.filter(a => a.meta?.correct).length,
-    newCards: reviews.filter(a => a.meta?.wasNew).length,
+    newCards: reviews.filter(a => a.meta?.wasNew && !a.meta?.phrase).length, // フレーズは別枠（毎日の追加数で調整）
     terms: acts.filter(a => a.type === 'term_added' || a.type === 'term_mastered').length,
     english: reviews.filter(a => a.meta?.english).length,
     acts,
