@@ -1,14 +1,14 @@
 // LearnStock service worker: アプリ本体と CDN のライブラリをキャッシュしてオフラインでも開けるようにする
-const VERSION = 'ls-v23'
+const VERSION = 'ls-v24'
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/main.js', './js/ui.js', './js/store.js', './js/model.js', './js/srs.js', './js/gamify.js',
   './js/ai.js', './js/prompts.js', './js/pipeline.js', './js/profile.js', './js/ingest.js', './js/related.js',
-  './js/sync.js', './js/lifelog.js', './js/sample.js', './js/speech.js', './js/actions.js', './js/phrases.js', './js/phrase-bank.js',
+  './js/sync.js', './js/chrono.js', './js/lifelog.js', './js/sample.js', './js/speech.js', './js/actions.js', './js/phrases.js', './js/phrase-bank.js',
   './js/views/today.js', './js/views/library.js', './js/views/item.js', './js/views/quick.js',
   './js/views/review.js', './js/views/terms.js', './js/views/topics.js', './js/views/map.js',
   './js/views/feeds.js', './js/views/add.js', './js/views/stats.js', './js/views/create.js',
-  './js/views/ask.js', './js/views/settings.js', './js/views/ponder.js', './js/views/history.js', './js/views/phrases.js', './js/views/phrase-card.js',
+  './js/views/ask.js', './js/views/settings.js', './js/views/ponder.js', './js/views/history.js', './js/views/phrases.js', './js/views/phrase-card.js', './js/views/chrono.js',
   './icons/icon.svg?v=2', './icons/icon-192.png?v=2', './icons/apple-touch-icon.png?v=2',
 ]
 const CDN = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//

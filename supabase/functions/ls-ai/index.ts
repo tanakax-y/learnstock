@@ -1,7 +1,7 @@
 // LearnStock: AI 呼び出しをサーバー側で行う（API キーを端末に置かないため）
 // Secrets: ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY（使うものだけ）
 // 任意: LS_ANTHROPIC_MODEL（既定 claude-opus-5-5）, LS_EFFORT（既定 medium）, LS_OPENAI_MODEL, LS_GEMINI_MODEL, LS_GEMINI_FALLBACK_MODEL（混雑時の予備。既定 gemini-flash-latest）, LS_OPENAI_IMAGE_MODEL, LS_GEMINI_IMAGE_MODEL
-// body: { op: 'text', provider, system, prompt, json, max_tokens, video } → { text }
+// body: { op: 'text', provider, system, prompt, json, max_tokens, video, web } → { text }（web: Claude の Web 検索 / Gemini の Google 検索を使う）
 //       { op: 'image', prompt } → { b64, mime }
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import Anthropic from 'npm:@anthropic-ai/sdk@1.20.0'
@@ -15,23 +15,36 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const env = (k: string, d = '') => Deno.env.get(k) || d
 const FALLBACK_MODELS = /^claude-(fable-5|opus-5|sonnet-5-5)/
 
-async function claude({ system, prompt, max_tokens }: { system: string; prompt: string; max_tokens: number }) {
+async function claude({ system, prompt, max_tokens, web }: { system: string; prompt: string; max_tokens: number; web?: boolean }) {
   const key = env('ANTHROPIC_API_KEY')
   if (!key) throw new Error('サーバーに ANTHROPIC_API_KEY がありません')
   const client = new Anthropic({ apiKey: key })
   const model = env('LS_ANTHROPIC_MODEL', 'claude-opus-5-5')
   const params = {
     model, max_tokens, system,
-    messages: [{ role: 'user' as const, content: prompt }],
     output_config: { effort: env('LS_EFFORT', 'medium') },
+    // 時系列マップの更新で、公式発表などの一次情報を Web 検索で確かめる
+    ...(web ? { tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6 }] } : {}),
   }
-  // 安全性の判定で断られたときはサーバー側で別モデルへ自動で切り替える
   // deno-lint-ignore no-explicit-any
-  const msg: any = FALLBACK_MODELS.test(model)
-    // deno-lint-ignore no-explicit-any
-    ? await client.beta.messages.stream({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } as any).finalMessage()
-    // deno-lint-ignore no-explicit-any
-    : await client.messages.stream(params as any).finalMessage()
+  const messages: any[] = [{ role: 'user', content: prompt }]
+  let container: string | undefined
+  // deno-lint-ignore no-explicit-any
+  let msg: any
+  // Web 検索が長引くと pause_turn で止まるので、返事をそのまま足して続きを頼む
+  for (let i = 0; i < 4; i++) {
+    const p = { ...params, messages, ...(container ? { container } : {}) }
+    // 安全性の判定で断られたときはサーバー側で別モデルへ自動で切り替える
+    msg = FALLBACK_MODELS.test(model)
+      // deno-lint-ignore no-explicit-any
+      ? await client.beta.messages.stream({ ...p, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } as any).finalMessage()
+      // deno-lint-ignore no-explicit-any
+      : await client.messages.stream(p as any).finalMessage()
+    if (msg.container?.id) container = msg.container.id
+    if (msg.stop_reason !== 'pause_turn') break
+    messages.push({ role: 'assistant', content: msg.content })
+  }
+  if (msg.stop_reason === 'pause_turn') throw new Error('Web 検索が長引いて終わりませんでした')
   if (msg.stop_reason === 'refusal') throw new Error('AIが回答を控えました（安全性の判定）')
   if (msg.stop_reason === 'max_tokens') throw new Error('出力が長すぎて途中で切れました')
   // deno-lint-ignore no-explicit-any
@@ -87,13 +100,14 @@ function quotaInfo(text: string) {
   return { ids, delay, daily: ids.some(i => /PerDay/i.test(i)) || (!ids.length && /PerDay/i.test(text)) }
 }
 
-async function gemini({ system, prompt, json: asJson, max_tokens, video }: { system: string; prompt: string; json: boolean; max_tokens: number; video?: string }) {
+async function gemini({ system, prompt, json: asJson, max_tokens, video, web }: { system: string; prompt: string; json: boolean; max_tokens: number; video?: string; web?: boolean }) {
   const key = env('GEMINI_API_KEY')
   if (!key) throw new Error('サーバーに GEMINI_API_KEY がありません')
   const parts: unknown[] = []
   if (video) parts.push({ file_data: { file_uri: video } })
   parts.push({ text: prompt })
-  const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: max_tokens, ...(asJson ? { responseMimeType: 'application/json' } : {}) } }
+  // Google 検索（グラウンディング）は JSON モードと一緒に使えないので、検索するときは文章で返させる（アプリ側で JSON を取り出す）
+  const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], ...(web ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: max_tokens, ...(asJson && !web ? { responseMimeType: 'application/json' } : {}) } }
   let res = await geminiPost(env('LS_GEMINI_MODEL', 'gemini-3.5-flash-lite'), key, body)
   // そのモデルが混雑・上限のときは、別のモデル（枠も別）で一度だけ試す。だめなら元の返事のまま
   if ([429, 503, 504].includes(res.status)) {
@@ -158,7 +172,7 @@ Deno.serve(async req => {
   try {
     const b = await req.json()
     if (b.op === 'image') return json(await image(String(b.prompt || '').slice(0, 4000)))
-    const args = { system: String(b.system || ''), prompt: String(b.prompt || ''), json: b.json !== false, max_tokens: Math.min(Number(b.max_tokens) || 16000, 64000), video: b.video ? String(b.video) : undefined }
+    const args = { system: String(b.system || ''), prompt: String(b.prompt || ''), json: b.json !== false, max_tokens: Math.min(Number(b.max_tokens) || 16000, 64000), video: b.video ? String(b.video) : undefined, web: b.web === true }
     if (!args.prompt) return json({ error: 'prompt がありません' }, 200)
     const provider = b.provider || 'anthropic'
     const text = provider === 'openai' ? await openai(args) : provider === 'gemini' ? await gemini(args) : await claude(args)

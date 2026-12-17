@@ -13,15 +13,21 @@ export function providerLabel(s = settings()) {
 }
 
 /** テキストを生成。json=true のときは JSON だけを返すよう各社の JSON モードを使う */
-export async function generate({ system, prompt, json = true, maxTokens = 16000, video = null, signal } = {}) {
+export async function generate({ system, prompt, json = true, maxTokens = 16000, video = null, signal, web = false } = {}) {
   const s = settings()
+  web = web && canWeb(s)
   if (s.provider === 'gemini' || (s.provider === 'server' && s.serverProvider === 'gemini')) await geminiGate(String(system || '').length + String(prompt || '').length)
   switch (s.provider) {
-    case 'server': return viaServer({ op: 'text', provider: s.serverProvider, system, prompt, json, max_tokens: maxTokens, video })
+    case 'server': return viaServer({ op: 'text', provider: s.serverProvider, system, prompt, json, max_tokens: maxTokens, video, web })
     case 'openai': return openai(s, { system, prompt, json, maxTokens, signal })
-    case 'gemini': return gemini(s, { system, prompt, json, maxTokens, video, signal })
-    default: return anthropic(s, { system, prompt, maxTokens })
+    case 'gemini': return gemini(s, { system, prompt, json, maxTokens, video, signal, web })
+    default: return anthropic(s, { system, prompt, maxTokens, web })
   }
+}
+/** Web 検索で一次情報を確かめられるか（Claude の Web 検索 / Gemini の Google 検索。OpenAI は未対応） */
+export function canWeb(s = settings()) {
+  const p = s.provider === 'server' ? s.serverProvider : s.provider
+  return p === 'anthropic' || p === 'gemini'
 }
 // Gemini 無料枠（1分15回・25万トークン）を超えないよう、呼び出しの間隔を空ける（この画面の中だけで数える）
 const recentCalls = []
@@ -56,11 +62,31 @@ export function parseJSON(text) {
   try { return JSON.parse(t) } catch {}
   const a = t.indexOf('{'), b = t.lastIndexOf('}')
   if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)) } catch {} }
+  // Web 検索を使ったときは、JSON の前に説明文（波かっこを含むこともある）が付くことがあるので、行頭の { から順に試す
+  const fence = t.match(/```(?:json)?\s*(\{[\s\S]*\})\s*```/)
+  if (fence) { try { return JSON.parse(fence[1]) } catch {} }
+  for (let i = t.indexOf('{'); i >= 0; i = t.indexOf('{', i + 1)) {
+    const end = balancedEnd(t, i)
+    if (end > i) { try { const v = JSON.parse(t.slice(i, end + 1)); if (v && typeof v === 'object') return v } catch {} }
+  }
   throw new AIError('AIの返答をJSONとして読めませんでした。もう一度お試しください。')
 }
 
+/** start の { に対応する } の位置（文字列の中の括弧は数えない）。見つからなければ -1 */
+function balancedEnd(t, start) {
+  let depth = 0, inStr = false, esc = false
+  for (let i = start; i < t.length; i++) {
+    const ch = t[i]
+    if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue }
+    if (ch === '"') inStr = true
+    else if (ch === '{') depth++
+    else if (ch === '}' && --depth === 0) return i
+  }
+  return -1
+}
+
 // ---------- Claude（Anthropic SDK をブラウザから） ----------
-async function anthropic(s, { system, prompt, maxTokens }) {
+async function anthropic(s, { system, prompt, maxTokens, web = false }) {
   if (!s.keys.anthropic) throw new AIError('設定で Claude の API キーを入力してください')
   anthropicMod ||= await import('anthropic')
   const Anthropic = anthropicMod.default || anthropicMod.Anthropic
@@ -68,16 +94,28 @@ async function anthropic(s, { system, prompt, maxTokens }) {
   const model = s.models.anthropic
   const params = {
     model, max_tokens: maxTokens, system,
-    messages: [{ role: 'user', content: prompt }],
     output_config: { effort: s.effort || 'medium' },
+    // Web 検索（Anthropic のサーバー側で実行される）。公式発表などの一次情報を確かめるのに使う
+    ...(web ? { tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 8 }] } : {}),
   }
   let msg
   try {
-    msg = FALLBACK_MODELS.test(model)
-      // 安全性の判定で断られたとき、サーバー側で別モデルに自動で切り替える
-      ? await client.beta.messages.stream({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }).finalMessage()
-      : await client.messages.stream(params).finalMessage()
+    const messages = [{ role: 'user', content: prompt }]
+    let container
+    // Web 検索が長引くと pause_turn で一度止まるので、返事をそのまま足して続きを頼む（最大5回）
+    for (let i = 0; i < 6; i++) {
+      const p = { ...params, messages, ...(container ? { container } : {}) }
+      msg = FALLBACK_MODELS.test(model)
+        // 安全性の判定で断られたとき、サーバー側で別モデルに自動で切り替える
+        ? await client.beta.messages.stream({ ...p, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }).finalMessage()
+        : await client.messages.stream(p).finalMessage()
+      if (msg.container?.id) container = msg.container.id
+      if (msg.stop_reason !== 'pause_turn') break
+      messages.push({ role: 'assistant', content: msg.content })
+    }
+    if (msg.stop_reason === 'pause_turn') throw new AIError('Web 検索が長引いて終わりませんでした。もう一度お試しください')
   } catch (e) {
+    if (e instanceof AIError) throw e
     const st = e?.status
     if (st === 401) throw new AIError('Claude の API キーが正しくありません')
     if (st === 429) throw new AIError('Claude の利用上限に達しました。少し待ってから再実行してください')
@@ -125,7 +163,7 @@ async function geminiPost(model, key, signal, body, retried = false, attempt = 0
   return res
 }
 
-async function gemini(s, { system, prompt, json, maxTokens, video, signal }) {
+async function gemini(s, { system, prompt, json, maxTokens, video, signal, web = false }) {
   if (!s.keys.gemini) throw new AIError('設定で Gemini の API キーを入力してください')
   const parts = []
   if (video) parts.push({ file_data: { file_uri: video } })
@@ -133,7 +171,9 @@ async function gemini(s, { system, prompt, json, maxTokens, video, signal }) {
   const res = await geminiPost(s.models.gemini, s.keys.gemini, signal, {
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts }],
-      generationConfig: { maxOutputTokens: maxTokens, ...(json ? { responseMimeType: 'application/json' } : {}) },
+      // Google 検索（グラウンディング）は JSON モードと一緒に使えないので、そのときは文章で返させて JSON を取り出す
+      ...(web ? { tools: [{ google_search: {} }] } : {}),
+      generationConfig: { maxOutputTokens: maxTokens, ...(json && !web ? { responseMimeType: 'application/json' } : {}) },
   })
   if (res.status === 429) throw new AIError(/PerDay/i.test(await res.text())
     ? 'Gemini の1日の利用上限に達しました。日本時間の午後5時ごろに自動で再開します'

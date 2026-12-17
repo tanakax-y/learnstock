@@ -7,6 +7,7 @@ import { topicPath, findTerm } from '../actions.js'
 import { STAGE_LABEL } from '../srs.js'
 import { TERM_KINDS, TERM_REL, aiReady, fmtDate, norm } from '../model.js'
 import { speakEnglish, canSpeak } from '../speech.js'
+import { chronoLinkFor } from './chrono.js'
 
 const LEVEL = { new: 0, learn: 1, young: 2, master: 3 }
 export function MasteryDots({ m }) { return html`<span class="mastery" title=${STAGE_LABEL[m]}>${[1, 2, 3].map(i => html`<i class=${LEVEL[m] >= i ? 'f' : ''}></i>`)}</span>` }
@@ -108,6 +109,7 @@ export function TermView({ params }) {
   if (quiz) return html`<div><${TopBar} title=${t.name} backTo="" /><${QuizRunner} cards=${cards} onExit=${() => setQuiz(false)} /></div>`
   return html`<div>
     <${TopBar} title="" backTo="">
+      ${t.kind !== 'english' && html`<a class="icon-btn" href=${chronoLinkFor({ type: 'term', id: t.id }, t.name)} aria-label="時系列マップ" title="時系列マップ"><${Icon} name="timeline" /></a>`}
       <button class=${'icon-btn' + (t.starred ? ' on' : '')} onClick=${() => store.patch('terms', t.id, { starred: !t.starred })} aria-label="気になる"><${Icon} name="star" /></button>
       <button class="icon-btn" onClick=${() => setEdit(true)} aria-label="編集"><${Icon} name="settings" /></button>
       <button class="icon-btn" onClick=${() => { if (confirm(`「${t.name}」とそのカードを削除しますか？`)) { cards.forEach(c => store.remove('cards', c.id)); links.forEach(l => store.remove('links', l.id)); store.remove('terms', t.id); go('/terms') } }} aria-label="削除"><${Icon} name="trash" /></button>

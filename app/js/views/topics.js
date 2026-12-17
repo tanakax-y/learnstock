@@ -8,6 +8,7 @@ import { buildSession } from '../srs.js'
 import { QuizRunner } from './review.js'
 import { CreatePanel } from './create.js'
 import { MasteryDots } from './terms.js'
+import { chronoLinkFor } from './chrono.js'
 import { aiReady, fmtDate, relTime, itemDate, shuffle } from '../model.js'
 
 export function coverage(topicId, cards = store.all('cards')) {
@@ -67,7 +68,9 @@ export function TopicView({ params }) {
   const cards = store.where('cards', x => c.ids.has(x.topic_id))
   if (quiz) return html`<div><${TopBar} title=${t.name} backTo="" /><${QuizRunner} cards=${quiz} onExit=${() => setQuiz(null)} /></div>`
   return html`<div>
-    <${TopBar} title=${t.name} sub=${path.length > 1 ? path.slice(0, -1).map(x => x.name).join(' › ') : 'トピック'} backTo="" />
+    <${TopBar} title=${t.name} sub=${path.length > 1 ? path.slice(0, -1).map(x => x.name).join(' › ') : 'トピック'} backTo="">
+      <a class="btn" href=${chronoLinkFor({ type: 'topic', id: t.id }, t.name)}><${Icon} name="timeline" /><span>時系列マップ</span></a>
+    <//>
     <div class="kpis mb">
       <div class="kpi"><b class="num">${c.items}</b><span>資料</span></div>
       <div class="kpi"><b class="num">${c.consumed}<small>/${c.items}</small></b><span>消化</span></div>

@@ -75,6 +75,7 @@ const P = {
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  timeline: '<path d="M3 12h18"/><circle cx="6" cy="12" r="1.8"/><circle cx="12.5" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/><path d="M6 10V5.5h5M12.5 14v4.5h5M18.5 10V7"/>',
   archive: '<path d="M3.5 5h17v4h-17zM5.5 9v10h13V9M10 13h4"/>',
   trash: '<path d="M4.5 7h15M9.5 7V4h5v3M6.5 7l1 13h9l1-13"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
