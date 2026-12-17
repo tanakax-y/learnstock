@@ -59,7 +59,8 @@ img { max-width: 100%; }
 .app { min-height: 100vh; }
 .side { display: none; }
 .main { padding: calc(12px + var(--safe-t)) 16px calc(var(--tab) + 24px + var(--safe-b)); max-width: 1180px; margin: 0 auto; }
-.topbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.topbar > .grow { min-width: 12em; }
 .topbar h1 { font-size: 22px; font-weight: 800; flex: 1; }
 .topbar .sub { color: var(--muted); font-size: 13px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
