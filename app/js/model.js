@@ -91,8 +91,8 @@ export const DEFAULT_SETTINGS = {
   supabase: { url: '', anonKey: '', autoSync: true },
   lifelog: { enabled: false, rules: [] }, // rules: [{item_id, item_name, kind, metric, threshold}]
   voice: { a: '', b: '', rate: 1.05 },
-  // 英会話フレーズ: 1日の新規数・難易度・重点の場面（空ならすべて）・出題の向き・答えを見たら読み上げ・英語の声と速さ
-  phrase: { perDay: 5, level: 'B2', scenes: [], dir: 'ja2en', autoSpeak: true, voice: '', rate: 0.95 },
+  // 英会話フレーズ: 1日の新規数・難易度・重点の場面（空ならすべて）・出題の向き・答えを見たら読み上げ・英語の声と速さ（ふつう・ゆっくり）
+  phrase: { perDay: 5, level: 'B2', scenes: [], dir: 'ja2en', autoSpeak: true, voice: '', rate: 0.95, slowRate: 0.6 },
   // 時系列マップの裏での更新: auto 新しい資料で更新 / web 一次情報を Web 検索で確認 / webEveryHours その間隔 / feeds フォローを定期的に取得
   chrono: { auto: true, web: true, webEveryHours: 24, feeds: true },
   theme: 'auto',

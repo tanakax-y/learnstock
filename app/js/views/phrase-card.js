@@ -12,11 +12,14 @@ export function En({ text }) {
   return String(text || '').split(/(_{2,})/g).map(p => /^_{2,}$/.test(p) ? html`<span class="ph-slot">〇〇</span>` : p)
 }
 
+/** ゆっくり再生の速さ（フレーズの設定で変えられる） */
+export const slowRate = () => Number(settings().phrase.slowRate) || 0.6
+
 export function Say({ text, slow = true, size = '' }) {
   if (!canSpeak()) return ''
   return html`<span class="row nowrap" style="gap:4px;display:inline-flex;vertical-align:middle">
     <button class=${'icon-btn ' + size} onClick=${e => { e.stopPropagation(); speakEnglish(text) }} aria-label="発音を聞く" title="発音を聞く"><${Icon} name="speaker" /></button>
-    ${slow && html`<button class=${'icon-btn ph-slow ' + size} onClick=${e => { e.stopPropagation(); speakEnglish(text, 0.6) }} aria-label="ゆっくり聞く" title="ゆっくり">0.6×</button>`}
+    ${slow && html`<button class=${'icon-btn ph-slow ' + size} onClick=${e => { e.stopPropagation(); speakEnglish(text, slowRate()) }} aria-label="ゆっくり聞く" title="ゆっくり（速さは設定で変えられます）">${slowRate()}×</button>`}
   </span>`
 }
 
