@@ -33,8 +33,37 @@ export const speakEnglish = (text, rate) => {
 const Recognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
 export const canListen = () => !!Recognition
 
+const MIC_HELP = {
+  notFound: 'マイクが見つかりません。マイク（イヤホンのマイクなど）がつながっているか確認してください。',
+  denied: 'マイクの使用が許可されていません。アドレスバーの鍵（またはカメラ）アイコンから、このサイトのマイクを「許可」にしてください。',
+  busy: 'マイクを使えませんでした。Zoom・Teams など他のアプリがマイクを使っていないか、OS の設定（Mac:「システム設定 > プライバシーとセキュリティ > マイク」／Windows:「設定 > プライバシー > マイク」）でブラウザにマイクが許可されているか確認してください。',
+}
+const ERR_TEXT = {
+  'not-allowed': MIC_HELP.denied,
+  'service-not-allowed': 'この端末・ブラウザでは音声認識が使えない設定になっています（iPhone は「設定 > Siri」で Siri を有効にすると使えます）。',
+  'audio-capture': MIC_HELP.busy,
+  'no-speech': '声が聞き取れませんでした。ボタンを押してから、はっきり話してください。',
+  network: '音声認識にはインターネット接続が必要です。接続を確認してください。',
+  'language-not-supported': 'このブラウザは英語の音声認識に対応していません。',
+}
+let micChecked = false
+/** 最初の1回だけ、マイクが使えるかを先に確かめて、原因が分かるエラーにする */
+async function checkMic() {
+  if (micChecked || !navigator.mediaDevices?.getUserMedia) return
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true })
+    st.getTracks().forEach(t => t.stop())
+    micChecked = true
+  } catch (e) {
+    const n = e?.name
+    throw new Error(n === 'NotFoundError' || n === 'OverconstrainedError' ? MIC_HELP.notFound : n === 'NotAllowedError' || n === 'SecurityError' ? MIC_HELP.denied : MIC_HELP.busy)
+  }
+}
+
 /** 英語を1回聞き取る。候補の文字列の配列を返す */
-export function listenEnglish({ onStart } = {}) {
+export async function listenEnglish({ onStart } = {}) {
+  if (!Recognition) throw new Error('このブラウザは音声認識に対応していません')
+  await checkMic()
   return new Promise((resolve, reject) => {
     if (!Recognition) return reject(new Error('このブラウザは音声認識に対応していません'))
     stopSpeaking()
@@ -45,7 +74,7 @@ export function listenEnglish({ onStart } = {}) {
     let got = []
     r.onstart = () => onStart?.(r)
     r.onresult = e => { got = [...e.results[0]].map(a => a.transcript) }
-    r.onerror = e => reject(new Error(e.error === 'not-allowed' ? 'マイクの使用が許可されていません' : e.error === 'no-speech' ? '声が聞き取れませんでした' : '聞き取りに失敗しました（' + e.error + '）'))
+    r.onerror = e => { if (e.error === 'audio-capture' || e.error === 'not-allowed') micChecked = false; reject(new Error(ERR_TEXT[e.error] || '聞き取りに失敗しました（' + e.error + '）')) }
     r.onend = () => resolve(got)
     r.start()
   })

@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useStore, useRun, Icon, TopBar, Empty, Modal, Spinner, toast } from '../ui.js'
 import * as store from '../store.js'
 import { QuizRunner } from './review.js'
-import { En, Say } from './phrase-card.js'
+import { En, Say, slowRate } from './phrase-card.js'
 import { stage, STAGE_LABEL } from '../srs.js'
 import { settings, saveSettings, aiReady, localDay, relTime, norm } from '../model.js'
 import { SCENES, LEVELS, DIRS, phrases, phraseStats, phraseSession, madeToday, addDailyPhrases, addOwnPhrase } from '../phrases.js'
@@ -39,7 +39,7 @@ function PhraseRow({ c, open, onToggle }) {
       ${(c.alts || []).length > 0 && html`<div>${c.alts.map(a => html`<div class="row nowrap ph-alt"><span class="grow small ph-en">${a}</span><${Say} text=${a.replace(/[（(].*?[）)]/g, '')} slow=${false} size="sm" /></div>`)}</div>`}
       ${(c.example || []).length > 0 && html`<div>${c.example.map(l => html`<div class="ph-line"><b class="tiny">${l.who}</b><div class="grow"><div class="small ph-en">${l.en}</div>${l.ja && html`<div class="tiny muted">${l.ja}</div>`}</div><${Say} text=${l.en} slow=${false} size="sm" /></div>`)}</div>`}
       <div class="row">
-        <button class="btn sm" onClick=${() => speakEnglish(c.answer, 0.6)}><${Icon} name="speaker" />ゆっくり</button>
+        <button class="btn sm" onClick=${() => speakEnglish(c.answer, slowRate())}><${Icon} name="speaker" />ゆっくり（${slowRate()}×）</button>
         <button class="btn sm ghost" onClick=${() => store.patch('cards', c.id, { suspended: !c.suspended })}>${c.suspended ? '復習に戻す' : 'お休み（出題しない）'}</button>
         <button class="btn sm ghost" style="color:var(--bad)" onClick=${() => { if (confirm('このフレーズを削除しますか？')) store.remove('cards', c.id) }}><${Icon} name="trash" />削除</button>
       </div>
@@ -81,8 +81,12 @@ function SettingsCard() {
     <label class="check"><input type="checkbox" checked=${p.autoSpeak} onChange=${e => updatePhrase(x => { x.autoSpeak = e.target.checked })} />答えを見たら英語を自動で読み上げる（英→日では最初に読み上げ）</label>
     ${canSpeak() && html`<div class="grid g2">
       <div class="field"><label>英語の声</label><select class="select" value=${p.voice} onChange=${e => updatePhrase(x => { x.voice = e.target.value })}><option value="">おまかせ</option>${voices.map(v => html`<option value=${v.name}>${v.name}（${v.lang}）</option>`)}</select></div>
-      <div class="field"><label>読み上げの速さ ${p.rate.toFixed(2)}×</label><input type="range" min="0.6" max="1.2" step="0.05" value=${p.rate} onChange=${e => updatePhrase(x => { x.rate = Number(e.target.value) })} /></div>
-    </div>`}
+    </div>
+    <div class="grid g2">
+      <div class="field"><label>ふつうの速さ ${Number(p.rate).toFixed(2)}×</label><input type="range" min="0.5" max="1.3" step="0.05" value=${p.rate} onInput=${e => updatePhrase(x => { x.rate = Number(e.target.value) })} onChange=${e => speakEnglish("Let's get back on track.", Number(e.target.value))} /></div>
+      <div class="field"><label>ゆっくりの速さ ${Number(p.slowRate).toFixed(2)}×</label><input type="range" min="0.3" max="0.9" step="0.05" value=${p.slowRate} onInput=${e => updatePhrase(x => { x.slowRate = Number(e.target.value) })} onChange=${e => speakEnglish("Let's get back on track.", Number(e.target.value))} /></div>
+    </div>
+    <p class="hint">つまみを離すと、その速さで試しに読み上げます。カードの「${Number(p.slowRate).toFixed(2)}×」ボタンはゆっくりの速さで再生します。</p>`}
     ${!canListen() && html`<p class="hint">このブラウザは音声認識に対応していないため、「話して発音をチェック」は使えません（Chrome・Safari・Edge で使えます）。</p>`}
     <p class="hint">復習の間隔は「もう一度 → 10分後」「言えた → 1日 → 数日 → 数週間…」と、覚えているほど長く空きます（間隔反復）。間隔が21日を超えたフレーズは「習熟」です。</p>
   </section>`
