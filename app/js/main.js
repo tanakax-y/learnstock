@@ -23,11 +23,12 @@ import { Ask } from './views/ask.js'
 import { Ponder } from './views/ponder.js'
 import { History } from './views/history.js'
 import { Settings } from './views/settings.js'
+import { Phrases } from './views/phrases.js'
 
 const ROUTES = {
   today: Today, inbox: Inbox, library: Library, item: ItemView, quick: Quick, review: Review,
   terms: Terms, term: TermView, topics: Topics, topic: TopicView, map: MapView, feeds: Feeds,
-  add: Add, share: Share, stats: Stats, create: CreationView, ask: Ask, settings: Settings, ponder: Ponder, history: History,
+  add: Add, share: Share, stats: Stats, create: CreationView, ask: Ask, settings: Settings, ponder: Ponder, history: History, phrases: Phrases,
 }
 // 詳細画面は一覧のナビを光らせる
 const NAV_OF = { item: 'library', term: 'terms', topic: 'topics', create: 'stats', share: 'add' }
@@ -41,18 +42,19 @@ function parseHash() {
 }
 
 const NAV = [
-  ['today', '今日', 'today'], ['quick', 'サクッと', 'quick'], ['review', '復習', 'review'], ['inbox', '受信箱', 'inbox'],
+  ['today', '今日', 'today'], ['quick', 'サクッと', 'quick'], ['review', '復習', 'review'], ['phrases', '英会話フレーズ', 'speaker'], ['inbox', '受信箱', 'inbox'],
   ['library', 'ライブラリ', 'library'], ['terms', 'ワード', 'terms'], ['topics', 'トピック', 'topics'], ['map', 'つながりマップ', 'map'],
   ['feeds', 'フォロー', 'feeds'], ['ask', 'ストックに質問', 'ask'], ['ponder', '問い・要点', 'star'], ['history', '学習履歴', 'clock'], ['stats', '実績', 'stats'],
 ]
 const TABS = [['today', '今日', 'today'], ['quick', 'サクッと', 'quick'], ['review', '復習', 'review'], ['terms', 'ワード', 'terms']]
-const SHEET = [['inbox', '受信箱', 'inbox'], ['library', 'ライブラリ', 'library'], ['topics', 'トピック', 'topics'], ['map', 'マップ', 'map'], ['feeds', 'フォロー', 'feeds'], ['ask', '質問', 'ask'], ['ponder', '問い・要点', 'star'], ['history', '履歴', 'clock'], ['stats', '実績', 'stats'], ['add', '追加', 'add'], ['settings', '設定', 'settings']]
+const SHEET = [['phrases', '英会話', 'speaker'], ['inbox', '受信箱', 'inbox'], ['library', 'ライブラリ', 'library'], ['topics', 'トピック', 'topics'], ['map', 'マップ', 'map'], ['feeds', 'フォロー', 'feeds'], ['ask', '質問', 'ask'], ['ponder', '問い・要点', 'star'], ['history', '履歴', 'clock'], ['stats', '実績', 'stats'], ['add', '追加', 'add'], ['settings', '設定', 'settings']]
 
 function counts() {
   const now = Date.now()
-  const due = store.where('cards', c => !c.suspended && c.srs?.last && isDue(c, now)).length
+  const due = store.where('cards', c => !c.suspended && c.type !== 'phrase' && c.srs?.last && isDue(c, now)).length
+  const phrases = store.where('cards', c => !c.suspended && c.type === 'phrase' && (!c.srs?.last || isDue(c, now))).length
   const inbox = store.where('items', i => (i.state || 'new') === 'new' && !i.later).length
-  return { due, inbox }
+  return { due, inbox, phrases }
 }
 const Dot = ({ n }) => n > 0 ? html`<span class="dot">${n > 99 ? '99+' : n}</span>` : ''
 
@@ -105,7 +107,7 @@ function App() {
   const View = ROUTES[route.name] || Today
   const nav = NAV_OF[route.name] || route.name
   const c = counts()
-  const badge = k => k === 'review' ? c.due : k === 'inbox' ? c.inbox : 0
+  const badge = k => k === 'review' ? c.due : k === 'inbox' ? c.inbox : k === 'phrases' ? c.phrases : 0
   return html`<div class="app">
     <aside class="side" aria-label="メニュー">
       <a class="brand" href="#/today"><span class="brand-mark">LS</span><span class="brand-name">まなびストック<small>LearnStock</small></span></a>
@@ -120,15 +122,15 @@ function App() {
       <${QueuePill} />
       <${Guard} key=${route.key}><${View} params=${route.params} query=${route.query} /><//>
     </main>
-    ${!['add', 'share', 'quick', 'review'].includes(route.name) && html`<a class="fab" href="#/add" aria-label="追加"><${Icon} name="add" /></a>`}
+    ${!['add', 'share', 'quick', 'review', 'phrases'].includes(route.name) && html`<a class="fab" href="#/add" aria-label="追加"><${Icon} name="add" /></a>`}
     <nav class="tabbar" aria-label="タブ">
       ${TABS.map(([k, l, i]) => html`<a href=${'#/' + k} class=${nav === k ? 'on' : ''}><${Icon} name=${i} />${l}<${Dot} n=${badge(k)} /></a>`)}
-      <a href="#" onClick=${e => { e.preventDefault(); setSheet(true) }} class=${!TABS.some(t => t[0] === nav) ? 'on' : ''}><${Icon} name="more" />メニュー<${Dot} n=${c.inbox} /></a>
+      <a href="#" onClick=${e => { e.preventDefault(); setSheet(true) }} class=${!TABS.some(t => t[0] === nav) ? 'on' : ''}><${Icon} name="more" />メニュー<${Dot} n=${c.inbox + c.phrases} /></a>
     </nav>
     ${sheet && html`<div class="sheet-back" onClick=${e => e.target === e.currentTarget && setSheet(false)}>
       <div class="sheet" role="dialog" aria-label="メニュー">
         <div class="row spread mb"><b>メニュー</b><${SyncBadge} /></div>
-        <div class="sheet-grid">${SHEET.map(([k, l, i]) => html`<a href=${'#/' + k}><${Icon} name=${i} />${l}${k === 'inbox' && c.inbox ? html`<span class="num tiny muted">${c.inbox}</span>` : ''}</a>`)}</div>
+        <div class="sheet-grid">${SHEET.map(([k, l, i]) => html`<a href=${'#/' + k}><${Icon} name=${i} />${l}${badge(k) ? html`<span class="num tiny muted">${badge(k)}</span>` : ''}</a>`)}</div>
       </div></div>`}
     <${Toasts} />
   </div>`

@@ -34,7 +34,7 @@ export function answerCard(card, rating, { ms = 0, correct } = {}) {
   const next = store.patch('cards', card.id, { srs })
   const ok = correct ?? rating >= 3
   store.insert('reviews', { card_id: card.id, rating, correct: ok, ms, reviewed_at: nowISO() })
-  log('card_review', { ref_id: card.id, ref_table: 'cards', meta: { correct: ok, wasNew, english: card.type === 'en' }, xp: 1 + (ok ? 1 : 0) })
+  log('card_review', { ref_id: card.id, ref_table: 'cards', meta: { correct: ok, wasNew, english: card.type === 'en' || card.type === 'phrase', ...(card.type === 'phrase' ? { phrase: true } : {}) }, xp: 1 + (ok ? 1 : 0) })
   // カードの元の資料は「学習済」に
   if (card.item_id) { const it = store.get('items', card.item_id); if (it && it.state !== 'studied' && it.state !== 'archived') setItemState(it, 'studied') }
   // 用語が習熟に達した

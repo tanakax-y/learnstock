@@ -435,3 +435,33 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 /* フォロー: すべてを時系列 */
 .tl-day { font-size: 13px; color: var(--muted); padding: 14px 4px 4px; border-bottom: 1px solid var(--line); }
 .tl-day:first-child { padding-top: 0; }
+
+/* ---------- 英会話フレーズ ---------- */
+.ph-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); max-width: 100%; flex-wrap: wrap; }
+.ph-seg button { border: 0; background: none; padding: 8px 14px; min-height: 40px; font-size: 14px; cursor: pointer; color: var(--muted); }
+.ph-seg button.on { background: var(--deep); color: #fff; font-weight: 700; }
+.ph-seg.dark { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.25); }
+.ph-seg.dark button { color: #bfe3ee; }
+.ph-seg.dark button.on { background: var(--accent); color: var(--accent-ink); }
+.ph-en { font-family: var(--num), system-ui, sans-serif; letter-spacing: .01em; }
+.ph-front { font-size: 21px; }
+.ph-big { font-size: 20px; font-weight: 700; line-height: 1.45; color: var(--deep); }
+@media (prefers-color-scheme: dark) { .ph-big { color: var(--ink); } }
+.ph-slot { display: inline-block; padding: 0 6px; margin: 0 2px; border-radius: 6px; background: var(--sea-2); color: var(--deep); font-size: .85em; }
+.icon-btn.ph-slow { font: 700 11px var(--num); width: auto; padding: 0 8px; }
+.icon-btn.sm { width: 34px; height: 34px; }
+.icon-btn.sm svg { width: 17px; height: 17px; }
+.ph-alt { padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.ph-alt:last-child { border-bottom: 0; }
+.ph-line { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; }
+.ph-line > b { flex: none; width: 18px; color: var(--muted); padding-top: 2px; }
+.ph-check { display: grid; gap: 8px; justify-items: start; }
+.ph-heard { width: 100%; display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.ph-heard b.ok { color: var(--ok); } .ph-heard b.mid { color: var(--warn); } .ph-heard b.ng { color: var(--bad); }
+.ph-words { display: flex; flex-wrap: wrap; gap: 4px; font-family: var(--num); }
+.ph-words span { padding: 1px 6px; border-radius: 6px; font-size: 14px; }
+.ph-words span.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.ph-words span.ng { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); font-weight: 700; }
+.ph-row-main { all: unset; display: grid; gap: 4px; cursor: pointer; min-width: 0; }
+.ph-row-main:focus-visible { outline: 2px solid var(--deep); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-color-scheme: dark) { .ph-seg button.on { color: #06222b; } }

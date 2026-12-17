@@ -23,7 +23,54 @@ export function speak(text, { lang = 'ja-JP', voiceName = '', rate = 1, pitch = 
   })
 }
 export function stopSpeaking() { if (canSpeak()) speechSynthesis.cancel() }
-export const speakEnglish = text => { stopSpeaking(); return speak(text, { lang: 'en-US', rate: 0.95 }) }
+export const speakEnglish = (text, rate) => {
+  stopSpeaking()
+  const p = settings().phrase || {}
+  return speak(String(text || '').replace(/_{2,}/g, 'something'), { lang: 'en-US', voiceName: p.voice || '', rate: rate || p.rate || 0.95 })
+}
+
+// ---------- 発音チェック（音声認識） ----------
+const Recognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
+export const canListen = () => !!Recognition
+
+/** 英語を1回聞き取る。候補の文字列の配列を返す */
+export function listenEnglish({ onStart } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!Recognition) return reject(new Error('このブラウザは音声認識に対応していません'))
+    stopSpeaking()
+    const r = new Recognition()
+    r.lang = 'en-US'
+    r.interimResults = false
+    r.maxAlternatives = 5
+    let got = []
+    r.onstart = () => onStart?.(r)
+    r.onresult = e => { got = [...e.results[0]].map(a => a.transcript) }
+    r.onerror = e => reject(new Error(e.error === 'not-allowed' ? 'マイクの使用が許可されていません' : e.error === 'no-speech' ? '声が聞き取れませんでした' : '聞き取りに失敗しました（' + e.error + '）'))
+    r.onend = () => resolve(got)
+    r.start()
+  })
+}
+
+// 聞き取りの表記ゆれ（let's / lets、double-check / double check）を吸収するため、アポストロフィは消し、記号は空白にする
+const words = s => String(s || '').toLowerCase().replace(/[’']/g, '').replace(/_{2,}/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean)
+/** お手本の単語ごとに、言えたかどうか（LCS で並びを合わせる） */
+export function compareSpeech(target, heard) {
+  const a = words(target), b = words(heard)
+  const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
+  const hit = new Array(a.length).fill(false)
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i] === b[j]) { hit[i] = true; i++; j++ } else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++
+  }
+  const score = a.length ? hit.filter(Boolean).length / a.length : 0
+  return { words: a.map((w, i) => ({ w, ok: hit[i] })), score }
+}
+/** 候補の中で一番近いもの */
+export function bestMatch(target, candidates) {
+  let best = { heard: '', words: [], score: -1 }
+  for (const c of candidates) { const r = compareSpeech(target, c); if (r.score > best.score) best = { heard: c, ...r } }
+  return best
+}
 
 /** 2人の声で台本を順に読む */
 export class Podcast {
