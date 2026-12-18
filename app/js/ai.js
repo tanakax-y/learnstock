@@ -49,19 +49,31 @@ async function geminiGate(chars) {
 /** 待てば直るエラーか: 'daily'（1日の上限）/ 'rate'（1分の上限）/ 'busy'（混雑）/ null */
 export function transientKind(message) {
   const m = String(message || '')
+  if (/JSONとして読めません/.test(m)) return null // 返事の中身の数字（503 など）を混雑と取り違えない
   if (/1日の(利用)?上限|PerDay/i.test(m)) return 'daily'
   if (/利用上限|上限に達し|\b429\b|RESOURCE_EXHAUSTED/.test(m)) return 'rate'
   if (/混み合って|\b50[034]\b|overloaded|UNAVAILABLE|high demand|non-2xx|Failed to send/i.test(m)) return 'busy'
   return null
 }
 
-export async function generateJSON(args) { return parseJSON(await generate({ ...args, json: true })) }
+export async function generateJSON(args) {
+  const text = await generate({ ...args, json: true })
+  try { return parseJSON(text) } catch (e) {
+    if (!(e instanceof AIError)) throw e
+    // 読めない返事はたまにしか出ないので、もう一度だけ作り直してもらう
+    console.warn('JSON を読めなかったので作り直します', String(text || '').slice(0, 300))
+    return parseJSON(await generate({ ...args, json: true }))
+  }
+}
 
 export function parseJSON(text) {
   let t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '')
   try { return JSON.parse(t) } catch {}
   const a = t.indexOf('{'), b = t.lastIndexOf('}')
   if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)) } catch {} }
+  // AI がよく壊すところ（文字列の中の生の改行、\( など数式の \、末尾の余分な ,、途中で切れた閉じ括弧）を直して読む
+  const a2 = t.indexOf('{')
+  if (a2 >= 0) { try { return JSON.parse(repairJSON(t.slice(a2))) } catch {} }
   // Web 検索を使ったときは、JSON の前に説明文（波かっこを含むこともある）が付くことがあるので、行頭の { から順に試す
   const fence = t.match(/```(?:json)?\s*(\{[\s\S]*\})\s*```/)
   if (fence) { try { return JSON.parse(fence[1]) } catch {} }
@@ -69,7 +81,49 @@ export function parseJSON(text) {
     const end = balancedEnd(t, i)
     if (end > i) { try { const v = JSON.parse(t.slice(i, end + 1)); if (v && typeof v === 'object') return v } catch {} }
   }
-  throw new AIError('AIの返答をJSONとして読めませんでした。もう一度お試しください。')
+  throw new AIError(`AIの返答をJSONとして読めませんでした。もう一度お試しください。（${jsonErrorHint(t)}）`)
+}
+
+/** よくある壊れ方を直した JSON 文字列を返す（直せないところはそのまま） */
+export function repairJSON(t) {
+  let out = '', inStr = false
+  const stack = []
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i]
+    if (inStr) {
+      if (ch === '\\') {
+        const nx = t[i + 1]
+        if (nx !== undefined && '"\\/bfnrt'.includes(nx)) { out += ch + nx; i++ }
+        else if (nx === 'u' && /^[0-9a-fA-F]{4}$/.test(t.slice(i + 2, i + 6))) { out += t.slice(i, i + 6); i += 5 }
+        else out += '\\\\' // 数式の \alpha などは \ を文字として残す
+      } else if (ch === '"') {
+        // 文字列の途中に引用符がそのまま入っていることがある。次が , } ] : でなければ文字として扱う
+        const rest = t.slice(i + 1).match(/^\s*(.)/)
+        if (!rest || ',}]:'.includes(rest[1])) { inStr = false; out += ch } else out += '\\"'
+      } else if (ch === '\n') out += '\\n'
+      else if (ch === '\r') out += '\\r'
+      else if (ch === '\t') out += '\\t'
+      else if (ch < ' ') out += ' '
+      else out += ch
+      continue
+    }
+    if (ch === '"') inStr = true
+    else if (ch === '{' || ch === '[') stack.push(ch === '{' ? '}' : ']')
+    else if (ch === '}' || ch === ']') { out = out.replace(/,\s*$/, ''); stack.pop(); if (!stack.length) { out += ch; break } } // 閉じる前の余分な , を消す
+    out += ch
+  }
+  // 途中で切れていたら閉じる
+  if (inStr) out += '"'
+  out = out.replace(/,\s*$/, '')
+  while (stack.length) out += stack.pop()
+  return out
+}
+
+/** なぜ読めなかったかの短い手がかり（エラーの欄に残して原因を追えるように） */
+function jsonErrorHint(t) {
+  if (!t) return '返事が空でした'
+  try { JSON.parse(t) } catch (e) { return `${String(e.message).slice(0, 80)} / 長さ${t.length}字 / 末尾「${t.slice(-40).replace(/\s+/g, ' ')}」` }
+  return `長さ${t.length}字`
 }
 
 /** start の { に対応する } の位置（文字列の中の括弧は数えない）。見つからなければ -1 */

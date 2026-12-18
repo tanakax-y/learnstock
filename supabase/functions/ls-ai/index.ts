@@ -129,6 +129,14 @@ async function gemini({ system, prompt, json: asJson, max_tokens, video, web }: 
   const out = (cand?.content?.parts || []).map((p: any) => p.text || '').join('')
   const u = j.usageMetadata || {}
   console.log(`[gemini] ok model=${j.modelVersion || ''} in=${u.promptTokenCount ?? '?'} out=${u.candidatesTokenCount ?? '?'} finish=${cand?.finishReason || ''}`)
+  // JSON で頼んだのに読めない返事だったら、原因を追えるよう前後を記録する（中身は資料の要約なので先頭と末尾だけ）
+  if (asJson && !web && out) {
+    try { JSON.parse(out) } catch (e) {
+      const pos = Number(String(e).match(/position (\d+)/)?.[1] ?? -1)
+      const near = pos >= 0 ? out.slice(Math.max(0, pos - 80), pos + 80) : ''
+      console.log(`[gemini] badjson len=${out.length} finish=${cand?.finishReason} err=${String(e).slice(0, 120)} near=${JSON.stringify(near)} head=${JSON.stringify(out.slice(0, 80))} tail=${JSON.stringify(out.slice(-120))}`)
+    }
+  }
   if (!out) console.log(`[gemini] empty finishReason=${cand?.finishReason} block=${j.promptFeedback?.blockReason || ''}`)
   return out
 }
