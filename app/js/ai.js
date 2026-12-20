@@ -288,3 +288,33 @@ export async function cloudTts(text, voice = 'alloy') {
   if (!res.ok) throw new AIError(`OpenAI 音声: ${res.status} ${(await res.text()).slice(0, 200)}`)
   return res.blob()
 }
+
+// ---------- 録音の文字起こし（英会話フレーズの発音チェック用） ----------
+/** 使えるキーがあれば true（OpenAI か Gemini。Claude は音声を受け付けない） */
+export const canTranscribe = (s = settings()) => !!(s.keys.openai || s.keys.gemini)
+const blobToBase64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob) })
+/** 英語の録音を文字にする。キーが無ければ null */
+export async function transcribeEnglish(blob) {
+  const s = settings()
+  const type = (blob.type || 'audio/mp4').split(';')[0]
+  if (s.keys.openai) {
+    const fd = new FormData()
+    fd.append('file', blob, 'speech.' + (type.includes('webm') ? 'webm' : type.includes('ogg') ? 'ogg' : 'm4a'))
+    fd.append('model', 'gpt-4o-mini-transcribe')
+    fd.append('language', 'en')
+    const res = await fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { authorization: `Bearer ${s.keys.openai}` }, body: fd })
+    if (!res.ok) throw new AIError(`文字起こし（OpenAI）: ${res.status} ${(await res.text()).slice(0, 200)}`)
+    return String((await res.json()).text || '').trim()
+  }
+  if (s.keys.gemini) {
+    const body = { contents: [{ role: 'user', parts: [
+      { inline_data: { mime_type: type, data: await blobToBase64(blob) } },
+      { text: 'Transcribe exactly what the speaker says in English, word for word, without correcting grammar or pronunciation mistakes. Output only the transcript. If nothing intelligible is said, output nothing.' },
+    ] }] }
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.models.gemini)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': s.keys.gemini }, body: JSON.stringify(body) })
+    if (!res.ok) throw new AIError(`文字起こし（Gemini）: ${res.status} ${(await res.text()).slice(0, 200)}`)
+    const j = await res.json()
+    return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim()
+  }
+  return null
+}
