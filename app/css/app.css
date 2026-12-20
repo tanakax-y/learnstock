@@ -466,3 +466,5 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .ph-row-main { all: unset; display: grid; gap: 4px; cursor: pointer; min-width: 0; }
 .ph-row-main:focus-visible { outline: 2px solid var(--deep); outline-offset: 2px; border-radius: 6px; }
 @media (prefers-color-scheme: dark) { .ph-seg button.on { color: #06222b; } }
+.ph-rate { display: inline-flex; align-items: center; gap: 2px; height: 40px; padding: 0 4px 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 11px; color: var(--muted); }
+.ph-rate select { border: 0; background: transparent; font: 700 13px var(--num); color: var(--ink); padding: 0 2px; min-height: 36px; }

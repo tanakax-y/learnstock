@@ -4,9 +4,10 @@ import * as store from '../store.js'
 import { QuizRunner } from './review.js'
 import { En, Say, slowRate } from './phrase-card.js'
 import { stage, STAGE_LABEL } from '../srs.js'
-import { settings, saveSettings, aiReady, localDay, relTime, norm } from '../model.js'
+import { settings, saveSettings, aiReady, APP_BUILD, localDay, relTime, norm } from '../model.js'
 import { SCENES, LEVELS, DIRS, phrases, phraseStats, phraseSession, madeToday, addDailyPhrases, addOwnPhrase } from '../phrases.js'
-import { voicesFor, canSpeak, canListen, speakEnglish } from '../speech.js'
+import { voicesFor, canSpeak, canListen, speakEnglish, isIOS } from '../speech.js'
+import { canTranscribe } from '../ai.js'
 
 const STAGE_COLOR = { new: 'var(--new)', learn: 'var(--learn)', young: 'var(--young)', master: 'var(--master)' }
 const nextLabel = c => {
@@ -84,10 +85,12 @@ function SettingsCard() {
     </div>
     <div class="grid g2">
       <div class="field"><label>ふつうの速さ ${Number(p.rate).toFixed(2)}×</label><input type="range" min="0.5" max="1.3" step="0.05" value=${p.rate} onInput=${e => updatePhrase(x => { x.rate = Number(e.target.value) })} onChange=${e => speakEnglish("Let's get back on track.", Number(e.target.value))} /></div>
-      <div class="field"><label>ゆっくりの速さ ${Number(p.slowRate).toFixed(2)}×</label><input type="range" min="0.3" max="0.9" step="0.05" value=${p.slowRate} onInput=${e => updatePhrase(x => { x.slowRate = Number(e.target.value) })} onChange=${e => speakEnglish("Let's get back on track.", Number(e.target.value))} /></div>
+      <div class="field"><label>ゆっくりの速さ ${Number(p.slowRate).toFixed(2)}×</label><input type="range" min="0.4" max="0.9" step="0.1" value=${p.slowRate} onInput=${e => updatePhrase(x => { x.slowRate = Number(e.target.value) })} onChange=${e => speakEnglish("Let's get back on track.", Number(e.target.value))} /></div>
     </div>
     <p class="hint">つまみを離すと、その速さで試しに読み上げます。カードの「${Number(p.slowRate).toFixed(2)}×」ボタンはゆっくりの速さで再生します。</p>`}
-    ${!canListen() && html`<p class="hint">このブラウザは音声認識に対応していないため、「話して発音をチェック」は使えません（Chrome・Safari・Edge で使えます）。</p>`}
+    ${!canListen() && html`<p class="hint">このブラウザでは音声認識が使えないため、発音は「録音して聞き比べ」で確かめます${canTranscribe() ? '（OpenAI / Gemini のキーで文字にして採点します）' : '。設定で OpenAI か Gemini のキーを入れると採点もできます。iPhone なら Safari で開くと、その場で採点できます'}。</p>`}
+    ${isIOS && html`<p class="hint">iPhone で読み上げの音が出ないときは、消音モード（本体横のスイッチ・コントロールセンター）を切って音量を上げてください。消音中は読み上げが鳴りません。</p>`}
+    <p class="tiny muted">アプリの版: ${APP_BUILD}（古いままのときは、アプリを閉じて開き直してください）</p>
     <p class="hint">復習の間隔は「もう一度 → 10分後」「言えた → 1日 → 数日 → 数週間…」と、覚えているほど長く空きます（間隔反復）。間隔が21日を超えたフレーズは「習熟」です。</p>
   </section>`
 }

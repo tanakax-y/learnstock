@@ -1,5 +1,5 @@
 // LearnStock service worker: アプリ本体と CDN のライブラリをキャッシュしてオフラインでも開けるようにする
-const VERSION = 'ls-v25'
+const VERSION = 'ls-v26'
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/main.js', './js/ui.js', './js/store.js', './js/model.js', './js/srs.js', './js/gamify.js',
@@ -32,7 +32,8 @@ self.addEventListener('fetch', e => {
   }
   // 自分のファイルはネットワーク優先（更新をすぐ反映）、落ちていたらキャッシュ
   if (url.origin === self.location.origin) {
-    e.respondWith(fetch(req).then(res => {
+    // ブラウザの HTTP キャッシュ（GitHub Pages は10分）を使わずに確かめ、更新をすぐ反映する
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => {
       const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); return res
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html'))))
   }
