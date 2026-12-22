@@ -1,6 +1,6 @@
 // 定数・ユーティリティ・設定
 /** 画面に出す版（sw.js の VERSION と合わせて上げる）。端末が古い版のままかを確かめるため */
-export const APP_BUILD = 'ls-v26'
+export const APP_BUILD = 'ls-v27'
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16) }))
 export const nowISO = () => new Date().toISOString()
 const pad = n => String(n).padStart(2, '0')
@@ -79,18 +79,25 @@ export const CARD_TYPES = { mcq: '4択', qa: '一問一答', cloze: '穴埋め',
 
 // ---------- 設定（端末ごと・localStorage） ----------
 const SKEY = 'learnstock.settings'
+// 接続先の Supabase（あなたのプロジェクト）。URL と anon キーは公開して使う前提の値で、データはログインと RLS で守られる。
+// ここに入れておくので、新しいブラウザではログインするだけで使える（別の Supabase を使うときは設定で上書きできる）
+export const BUILTIN_SUPABASE = {
+  url: 'https://aowozgaddvxfrmxvhdms.supabase.co',
+  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFvd296Z2FkZHZ4ZnJteHZoZG1zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxMTgyNzUsImV4cCI6MjA5ODY5NDI3NX0.1xNtiQW_OyyFKioaz2D9BKZ4tMPer9atxjXeQie8Nlk',
+}
 export const DEFAULT_SETTINGS = {
-  provider: 'anthropic', // anthropic | openai | gemini | server
+  // 既定はサーバー経由の Gemini（キーは Supabase の Secrets にあり、ブラウザにキーを入れなくてよい）
+  provider: 'server', // anthropic | openai | gemini | server
   keys: { anthropic: '', openai: '', gemini: '' },
   models: { anthropic: 'claude-opus-5-5', openai: 'gpt-5-mini', gemini: 'gemini-3.5-flash-lite', openaiImage: 'gpt-image-1', geminiImage: 'gemini-2.5-flash-image', openaiTts: 'gpt-4o-mini-tts' },
-  serverProvider: 'anthropic',
+  serverProvider: 'gemini',
   effort: 'medium',
   autoProcess: true,
   readerProxy: '',
   goals: { read: 3, review: 20, terms: 3 },
   newPerDay: 15,
   reviewBatch: 20,
-  supabase: { url: '', anonKey: '', autoSync: true },
+  supabase: { url: BUILTIN_SUPABASE.url, anonKey: BUILTIN_SUPABASE.anonKey, autoSync: true },
   lifelog: { enabled: false, rules: [] }, // rules: [{item_id, item_name, kind, metric, threshold}]
   voice: { a: '', b: '', rate: 1.05 },
   // 英会話フレーズ: 1日の新規数・難易度・重点の場面（空ならすべて）・出題の向き・答えを見たら読み上げ・英語の声と速さ（ふつう・ゆっくり）
@@ -104,13 +111,18 @@ export function settings() {
   if (cached) return cached
   let s = {}
   try { s = JSON.parse(localStorage.getItem(SKEY) || '{}') } catch {}
-  cached = deepMerge(structuredClone(DEFAULT_SETTINGS), s)
+  cached = withBuiltin(deepMerge(structuredClone(DEFAULT_SETTINGS), s))
   return cached
 }
-export function saveSettings(next) {
-  cached = deepMerge(structuredClone(DEFAULT_SETTINGS), next)
+// 以前に空のまま保存した端末でも、組み込みの接続先を使う
+function withBuiltin(s) {
+  if (!s.supabase.url || !s.supabase.anonKey) { s.supabase.url = BUILTIN_SUPABASE.url; s.supabase.anonKey = BUILTIN_SUPABASE.anonKey }
+  return s
+}
+export function saveSettings(next, { remote = false } = {}) {
+  cached = withBuiltin(deepMerge(structuredClone(DEFAULT_SETTINGS), next))
   try { localStorage.setItem(SKEY, JSON.stringify(cached)) } catch {}
-  dispatchEvent(new CustomEvent('ls-settings'))
+  dispatchEvent(new CustomEvent('ls-settings', { detail: { remote } }))
   return cached
 }
 function deepMerge(a, b) {

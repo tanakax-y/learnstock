@@ -75,11 +75,13 @@ function SyncSection({ s, update, sess, refreshSess }) {
   const [busy, run] = useRun()
   return html`<section class="card stack" id="sync">
     <h2>Supabase と同期</h2>
-    <p class="small muted">Web と iPhone で同じストックを使うため、データを Supabase に置きます。LifeLog / LifeDash と同じプロジェクトを使えます（テーブルは ls_ で始まる別のものです）。</p>
-    <div class="grid g2">
+    <p class="small muted">Web と iPhone で同じストックを使うため、データを Supabase に置きます。AI のキー以外の設定（目標・AI の使い方など）も同期されるので、新しいブラウザではログインするだけで使えます。LifeLog / LifeDash と同じプロジェクトを使えます（テーブルは ls_ で始まる別のものです）。</p>
+    <details><summary class="small">接続先（別の Supabase を使うときだけ変更）</summary>
+    <div class="grid g2" style="margin-top:8px">
       <${Field} label="Project URL"><input class="input" value=${s.supabase.url} onChange=${e => update(n => { n.supabase.url = e.target.value.trim() })} placeholder="https://xxxx.supabase.co" /><//>
       <${Field} label="anon（publishable）キー"><input class="input" type="password" autocomplete="off" value=${s.supabase.anonKey} onChange=${e => update(n => { n.supabase.anonKey = e.target.value.trim() })} /><//>
     </div>
+    <p class="hint">空にすると、組み込みの接続先（あなたの Supabase）に戻ります。</p></details>
     ${s.supabase.url && s.supabase.anonKey && (sess ? html`
       <div class="row spread"><span class="small">ログイン中: <b>${sess.user.email}</b></span><button class="btn sm ghost" onClick=${() => run('out', async () => { await sync.signOut(); refreshSess() })}>ログアウト</button></div>
       <label class="check"><input type="checkbox" checked=${s.supabase.autoSync} onChange=${e => update(n => { n.supabase.autoSync = e.target.checked })} />自動で同期する（起動時・画面に戻ったとき・変更のあと）</label>

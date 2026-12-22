@@ -12,7 +12,7 @@ export const PROFILE_FIELDS = [
 
 const isProfile = c => c.kind === 'profile' && !c.deleted
 /** 生成物の一覧や数に入れない内部用の kind */
-export const INTERNAL_CREATION_KINDS = new Set(['ponder', 'profile', 'chrono'])
+export const INTERNAL_CREATION_KINDS = new Set(['ponder', 'profile', 'chrono', 'settings'])
 
 export function getProfile() {
   const rows = store.where('creations', isProfile).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))

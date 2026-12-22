@@ -24,6 +24,7 @@ import { Ponder } from './views/ponder.js'
 import { History } from './views/history.js'
 import { ChronoList, ChronoView } from './views/chrono.js'
 import { startChronoBackground } from './chrono.js'
+import { startSettingsSync } from './prefs.js'
 import { Settings } from './views/settings.js'
 import { Phrases } from './views/phrases.js'
 
@@ -139,6 +140,26 @@ function App() {
   </div>`
 }
 
+
+/** ログイン画面。ログインするまでアプリの中身は表示しない（データはログインと RLS で守られている） */
+function Login() {
+  const [email, setEmail] = useState('')
+  const [pw, setPw] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  useEffect(() => { sync.supabase() }, []) // メールのリンクで開いたときのログイン情報を読み取る
+  const go = async fn => { setBusy(true); setMsg(null); try { await fn() } catch (e) { setMsg({ bad: true, text: String(e?.message || e) }) } finally { setBusy(false) } }
+  return html`<div class="login-wrap"><form class="card stack login" onSubmit=${e => { e.preventDefault(); go(async () => { await sync.signIn(email, pw); location.reload() }) }}>
+    <div class="row" style="gap:10px"><span class="brand-mark">LS</span><b>まなびストック にログイン</b></div>
+    <div class="field"><label>メールアドレス</label><input class="input" type="email" autocomplete="username" value=${email} onInput=${e => setEmail(e.target.value)} /></div>
+    <div class="field"><label>パスワード</label><input class="input" type="password" autocomplete="current-password" value=${pw} onInput=${e => setPw(e.target.value)} /></div>
+    <button class="btn primary" disabled=${!email || !pw || busy}>ログイン</button>
+    <button type="button" class="btn ghost" disabled=${!email || busy} onClick=${() => go(async () => { await sync.signInMagic(email); setMsg({ text: 'ログイン用のリンクをメールで送りました' }) })}>メールでリンクを受け取る</button>
+    ${msg && html`<p class=${'note ' + (msg.bad ? 'bad' : '')}>${msg.text}</p>`}
+    <p class="hint">LifeLog と同じアカウントでログインします。一度ログインすれば、電波が無いときも開けます。</p>
+  </form></div>`
+}
+
 // ---------- バックグラウンド ----------
 let syncTimer = null
 async function trySync(reason) {
@@ -186,8 +207,16 @@ async function boot() {
     history.replaceState(null, '', location.pathname + '#/share?' + q.toString())
   }
   await store.init()
-  render(html`<${App} />`, document.getElementById('app'))
   registerSW()
+  // ログインしていなければログイン画面だけを出す。ログイン・ログアウトしたら読み込み直す
+  if (!sync.hasStoredSession()) {
+    render(html`<${Login} />`, document.getElementById('app'))
+    sync.onAuthChange(event => { if (event === 'SIGNED_IN') location.reload() })
+    return
+  }
+  render(html`<${App} />`, document.getElementById('app'))
+  sync.onAuthChange(event => { if (event === 'SIGNED_OUT') location.reload() })
+  startSettingsSync()
   startBackground()
 }
 

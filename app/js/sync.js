@@ -4,12 +4,16 @@ import { settings } from './model.js'
 
 let client = null
 let clientKey = ''
+let supaMod = null
 export async function supabase() {
   const s = settings().supabase
   if (!s.url || !s.anonKey) return null
   const key = s.url + '|' + s.anonKey
   if (client && clientKey === key) return client
-  const mod = await import('supabase')
+  // 同時に呼ばれても接続を2つ作らないよう、読み込み中の約束を共有する
+  supaMod ||= import('supabase')
+  const mod = await supaMod
+  if (client && clientKey === key) return client
   client = mod.createClient(s.url.replace(/\/$/, ''), s.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'learnstock-auth', detectSessionInUrl: true } })
   clientKey = key
   return client
@@ -33,6 +37,15 @@ export async function signInMagic(email) {
   if (error) throw new Error(error.message)
 }
 export async function signOut() { const sb = await supabase(); await sb?.auth.signOut() }
+/** ログインしているか（電波が無くても分かるよう、端末に保存されたログイン情報で見る） */
+export function hasStoredSession() {
+  try { const v = JSON.parse(localStorage.getItem('learnstock-auth') || 'null'); return !!(v && (v.refresh_token || v.currentSession?.refresh_token) && (v.user || v.currentSession?.user)) } catch { return false }
+}
+/** ログイン・ログアウトしたら呼ぶ */
+export async function onAuthChange(fn) {
+  const sb = await supabase()
+  sb?.auth.onAuthStateChange((event, sess) => fn(event, sess))
+}
 
 // テーブルごとの列（ここに無い項目は extra(jsonb) にまとめて送る）
 const COLS = {
