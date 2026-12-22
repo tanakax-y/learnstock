@@ -1,6 +1,6 @@
 // 定数・ユーティリティ・設定
 /** 画面に出す版（sw.js の VERSION と合わせて上げる）。端末が古い版のままかを確かめるため */
-export const APP_BUILD = 'ls-v27'
+export const APP_BUILD = 'ls-v28'
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16) }))
 export const nowISO = () => new Date().toISOString()
 const pad = n => String(n).padStart(2, '0')

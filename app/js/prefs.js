@@ -23,6 +23,7 @@ function mergeRemote(local, data) {
   return next
 }
 
+const hasSaved = () => { try { return localStorage.getItem('learnstock.settings') != null } catch { return false } }
 const localAt = () => { try { return localStorage.getItem(AT_KEY) || '' } catch { return '' } }
 const setLocalAt = v => { try { localStorage.setItem(AT_KEY, v) } catch {} }
 const latest = () => store.where('creations', isRow).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
@@ -49,9 +50,9 @@ function pull() {
 }
 
 export function startSettingsSync() {
-  // 同期が終わっても同期用の行がどこにも無いとき（最初の1台）だけ、今の設定を送る。
-  // 同期の前に送ると、新しいブラウザの初期設定がほかの端末の設定を上書きしてしまうため
-  addEventListener('ls-sync', e => { const d = e.detail || {}; if (!d.running && !d.error && d.last && !latest().length && localAt() === '') push() })
+  // 同期が終わっても同期用の行がどこにも無いとき、この端末で設定を保存したことがあれば今の設定を送る。
+  // 設定を一度も触っていない新しいブラウザ（初期設定のまま）は送らない。送ると、ほかの端末の設定を初期設定で上書きしてしまうため
+  addEventListener('ls-sync', e => { const d = e.detail || {}; if (!d.running && !d.error && d.last && !latest().length && hasSaved()) push() })
   addEventListener('ls-settings', e => { if (!applying && !e.detail?.remote) push() })
   let timer = null
   store.subscribe(() => { clearTimeout(timer); timer = setTimeout(pull, 300) })
